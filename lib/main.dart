@@ -7,8 +7,10 @@ import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
 import 'package:ziesocial/viewmodel/comment_viewmodel.dart';
 import 'package:ziesocial/viewmodel/create_post_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
+import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
 import 'package:ziesocial/viewmodel/post_viewmodel.dart';
 import 'package:ziesocial/viewmodel/profile_viewmodel.dart';
+import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 import 'package:ziesocial/viewmodel/register_viewmodel.dart';
 import 'package:ziesocial/viewmodel/search_viewmodel.dart';
 import 'package:ziesocial/viewmodel/story_viewmodel.dart';
@@ -41,6 +43,8 @@ void main() {
         ChangeNotifierProvider(create: (_) => SearchViewModel(apiClient)),
         ChangeNotifierProvider(create: (_) => ChatViewModel(apiClient)),
         ChangeNotifierProvider(create: (_) => StoryViewModel(apiClient)),
+        ChangeNotifierProvider(create: (_) => NotificationViewModel(apiClient)),
+        ChangeNotifierProvider(create: (_) => ReelViewModel(apiClient)),
       ],
       child: const ZieSocialApp(),
     ),

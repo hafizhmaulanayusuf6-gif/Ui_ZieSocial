@@ -10,6 +10,7 @@ class ApiConstants {
   static String get login => '$baseUrl/auth/login.php';
   static String get googleLogin => '$baseUrl/auth/google_login.php';
   static String get register => '$baseUrl/auth/register.php';
+  static String get logout => '$baseUrl/auth/logout.php';
 
   // Google Sign-In Web OAuth Client ID (client_type 3 dari google-services.json, bukan secret)
   static const String googleServerClientId =
@@ -48,6 +49,12 @@ class ApiConstants {
   static String get chatDelete => '$baseUrl/chat/delete.php';
   static String get chatAuthChannel => '$baseUrl/chat/auth_channel.php';
   static String get chatTyping => '$baseUrl/chat/typing.php';
+  static String get chatMarkRead => '$baseUrl/chat/mark_read.php';
+
+  // Notifications
+  static String get notificationsList => '$baseUrl/notifications/list.php';
+  static String get notificationsMarkRead =>
+      '$baseUrl/notifications/mark_read.php';
 
   // FCM Device Tokens Endpoints
   static String get deviceRegisterToken => '$baseUrl/device/register_token.php';
@@ -58,6 +65,21 @@ class ApiConstants {
   static String get storyFeed => '$baseUrl/stories/feed.php';
   static String get storyView => '$baseUrl/stories/view.php';
   static String get storyDelete => '$baseUrl/stories/delete.php';
+
+  // Reels
+  static String get reelsFeed => '$baseUrl/reels/feed.php';
+  static String get reelDetail => '$baseUrl/reels/detail.php';
+  static String get reelCreate => '$baseUrl/reels/create.php';
+  static String get reelUploadSignature =>
+      '$baseUrl/reels/upload_signature.php';
+  static String get reelStream => '$baseUrl/reels/stream.php';
+  static String get reelLike => '$baseUrl/reels/like.php';
+  static String get reelUnlike => '$baseUrl/reels/unlike.php';
+  static String get reelComments => '$baseUrl/reels/comments.php';
+  static String get reelCommentCreate => '$baseUrl/reels/comment_create.php';
+  static String get reelCommentDelete => '$baseUrl/reels/comment_delete.php';
+  static String get reelView => '$baseUrl/reels/view.php';
+  static String get reelDelete => '$baseUrl/reels/delete.php';
 
   // Pusher Client Configuration
   static const String pusherAppKey = '7773b9e0277a3e998164';

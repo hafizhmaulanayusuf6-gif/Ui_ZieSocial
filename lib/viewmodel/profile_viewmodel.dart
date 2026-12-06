@@ -378,16 +378,11 @@ class ProfileViewModel extends ChangeNotifier {
       if (filtered.length != _profile!.posts.length) {
         changed = true;
         final nextCount = (_profile!.postsCount - 1).clamp(0, 999999);
-        _profile = _profile!.copyWith(
-          posts: filtered,
-          postsCount: nextCount,
-        );
+        _profile = _profile!.copyWith(posts: filtered, postsCount: nextCount);
       }
     }
     if (_ownProfile != null) {
-      final filtered = _ownProfile!.posts
-          .where((p) => p.id != postId)
-          .toList();
+      final filtered = _ownProfile!.posts.where((p) => p.id != postId).toList();
       if (filtered.length != _ownProfile!.posts.length) {
         changed = true;
         final nextCount = (_ownProfile!.postsCount - 1).clamp(0, 999999);

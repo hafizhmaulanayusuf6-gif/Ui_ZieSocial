@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 import 'package:ziesocial/model/post_model.dart';
 import 'package:ziesocial/model/user_profile_model.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
+import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
 import 'package:ziesocial/viewmodel/post_viewmodel.dart';
 import 'package:ziesocial/viewmodel/profile_viewmodel.dart';
+import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 import 'package:ziesocial/views/follow_list_view.dart';
 import 'package:ziesocial/views/login_view.dart';
 import 'package:ziesocial/views/post_detail_view.dart';
@@ -92,11 +94,18 @@ class _ProfileViewState extends State<ProfileView> {
     await Future.wait(futures);
   }
 
-  void _logout() {
+  Future<void> _logout() async {
+    final navigator = Navigator.of(context);
+    final notificationVm = context.read<NotificationViewModel>();
+    final reelVm = context.read<ReelViewModel>();
     context.read<ProfileViewModel>().clearAll();
-    context.read<LoginViewModel>().logout();
-    Navigator.pushAndRemoveUntil(
-      context,
+    context.read<ChatViewModel>().clear();
+    await context.read<LoginViewModel>().logout(
+      notificationViewModel: notificationVm,
+      reelViewModel: reelVm,
+    );
+    if (!mounted) return;
+    navigator.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginView()),
       (route) => false,
     );
@@ -123,7 +132,9 @@ class _ProfileViewState extends State<ProfileView> {
       appBar: _buildAppBar(),
       body: Consumer<ProfileViewModel>(
         builder: (context, vm, _) {
-          final isLoading = widget.isTab ? vm.isLoadingOwnProfile : vm.isLoading;
+          final isLoading = widget.isTab
+              ? vm.isLoadingOwnProfile
+              : vm.isLoading;
           final errorMessage = widget.isTab
               ? vm.ownProfileError
               : vm.errorMessage;
