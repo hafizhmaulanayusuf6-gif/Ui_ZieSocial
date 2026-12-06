@@ -29,6 +29,7 @@ class ChatViewModel extends ChangeNotifier {
   bool _isSharingPost = false;
   int? _activeConversationId;
   int? _currentUserId;
+  int _totalUnread = 0;
 
   // Realtime Presence State: conversationId -> Set of online user_ids
   final Map<int, Set<int>> _presenceMembersByConversation = {};
@@ -53,6 +54,14 @@ class ChatViewModel extends ChangeNotifier {
   bool get isMutatingMessage => _isMutatingMessage;
   bool get isSharingPost => _isSharingPost;
   int? get activeConversationId => _activeConversationId;
+  int get totalUnread => _totalUnread;
+
+  void _recalculateTotalUnread() {
+    _totalUnread = _conversations.fold<int>(
+      0,
+      (sum, item) => sum + (item.unreadCount > 0 ? item.unreadCount : 0),
+    );
+  }
 
   String getConversationPreviewText(ChatMessageModel message) {
     return message.conversationPreviewText;
@@ -312,6 +321,11 @@ class ChatViewModel extends ChangeNotifier {
                 ConversationModel.fromJson(Map<String, dynamic>.from(item)),
           )
           .toList();
+      if (res.containsKey('total_unread')) {
+        _totalUnread = int.tryParse('${res['total_unread']}') ?? 0;
+      } else {
+        _recalculateTotalUnread();
+      }
 
       // Pastikan listener terdaftar dan subscribe ke seluruh percakapan
       initRealtime(currentUserId: userId);
@@ -403,6 +417,7 @@ class ChatViewModel extends ChangeNotifier {
     String message = '',
     int? replyToMessageId,
     int? sharedPostId,
+    int? sharedReelId,
   }) async {
     final cleanMessage = message.trim();
     if (sharedPostId != null && sharedPostId < 1) {
@@ -410,9 +425,20 @@ class ChatViewModel extends ChangeNotifier {
       notifyListeners();
       return false;
     }
+    if (sharedReelId != null && sharedReelId < 1) {
+      _messagesError = 'ID reel tidak valid.';
+      notifyListeners();
+      return false;
+    }
 
     final hasSharedPost = sharedPostId != null && sharedPostId > 0;
-    if (!hasSharedPost && cleanMessage.isEmpty) return false;
+    final hasSharedReel = sharedReelId != null && sharedReelId > 0;
+    if (hasSharedPost && hasSharedReel) {
+      _messagesError = 'Tidak dapat membagikan postingan dan reel sekaligus.';
+      notifyListeners();
+      return false;
+    }
+    if (!hasSharedPost && !hasSharedReel && cleanMessage.isEmpty) return false;
 
     if (cleanMessage.runes.length > maxMessageLength) {
       _messagesError =
@@ -441,6 +467,9 @@ class ChatViewModel extends ChangeNotifier {
       }
       if (hasSharedPost) {
         body['shared_post_id'] = sharedPostId;
+      }
+      if (hasSharedReel) {
+        body['shared_reel_id'] = sharedReelId;
       }
 
       final res = await _apiClient.post(ApiConstants.chatSend, body: body);
@@ -477,11 +506,49 @@ class ChatViewModel extends ChangeNotifier {
     int? conversationId,
     int? targetUserId,
     String note = '',
+  }) {
+    return _shareMediaToChat(
+      senderId: senderId,
+      postId: postId,
+      conversationId: conversationId,
+      targetUserId: targetUserId,
+      note: note,
+    );
+  }
+
+  /// Orkestrasi berbagi reel ke percakapan (lama maupun baru via get_or_create).
+  Future<ConversationModel?> shareReelToChat({
+    required int senderId,
+    required int reelId,
+    int? conversationId,
+    int? targetUserId,
+    String note = '',
+  }) {
+    return _shareMediaToChat(
+      senderId: senderId,
+      reelId: reelId,
+      conversationId: conversationId,
+      targetUserId: targetUserId,
+      note: note,
+    );
+  }
+
+  Future<ConversationModel?> _shareMediaToChat({
+    required int senderId,
+    int? postId,
+    int? reelId,
+    int? conversationId,
+    int? targetUserId,
+    String note = '',
   }) async {
     if (_isSharingPost || _isSending) return null;
 
-    if (senderId < 1 || postId < 1) {
-      _messagesError = 'Data pengguna atau postingan tidak valid.';
+    final isPost = postId != null;
+    final mediaId = postId ?? reelId ?? 0;
+    if (senderId < 1 || mediaId < 1) {
+      _messagesError = isPost
+          ? 'Data pengguna atau postingan tidak valid.'
+          : 'Data pengguna atau reel tidak valid.';
       notifyListeners();
       return null;
     }
@@ -510,7 +577,9 @@ class ChatViewModel extends ChangeNotifier {
         }
       } else if (targetUserId != null && targetUserId > 0) {
         if (targetUserId == senderId) {
-          _messagesError = 'Tidak dapat membagikan postingan ke akun sendiri.';
+          _messagesError = isPost
+              ? 'Tidak dapat membagikan postingan ke akun sendiri.'
+              : 'Tidak dapat membagikan reel ke akun sendiri.';
           return null;
         }
 
@@ -542,6 +611,7 @@ class ChatViewModel extends ChangeNotifier {
         senderId: senderId,
         message: cleanNote,
         sharedPostId: postId,
+        sharedReelId: reelId,
       );
 
       if (!sent) return null;
@@ -762,6 +832,35 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> markConversationAsRead({
+    required int conversationId,
+    int? lastReadMessageId,
+  }) async {
+    if (conversationId < 1) return;
+
+    final index = _conversations.indexWhere(
+      (c) => c.conversationId == conversationId,
+    );
+    if (index != -1 && _conversations[index].unreadCount != 0) {
+      _conversations[index] = _conversations[index].copyWith(unreadCount: 0);
+      _recalculateTotalUnread();
+      notifyListeners();
+    }
+
+    final token = _apiClient.authToken;
+    if (token == null || token.isEmpty) return;
+
+    try {
+      final body = <String, dynamic>{'conversation_id': conversationId};
+      if (lastReadMessageId != null && lastReadMessageId > 0) {
+        body['last_read_message_id'] = lastReadMessageId;
+      }
+      await _apiClient.post(ApiConstants.chatMarkRead, body: body);
+    } catch (e) {
+      debugPrint('markConversationAsRead warning: $e');
+    }
+  }
+
   void onMessageReceived(ChatMessageModel message) {
     // Bersihkan status typing dari pengirim pesan ini
     final key = '${message.conversationId}-${message.senderId}';
@@ -771,14 +870,27 @@ class ChatViewModel extends ChangeNotifier {
       message.senderId,
     );
 
-    if (_activeConversationId == message.conversationId) {
+    final isFromPeer =
+        _currentUserId == null || message.senderId != _currentUserId;
+    final isActiveConv = _activeConversationId == message.conversationId;
+
+    if (isActiveConv) {
       _appendMessageIfNotExists(message);
+      if (isFromPeer) {
+        unawaited(
+          markConversationAsRead(
+            conversationId: message.conversationId,
+            lastReadMessageId: message.id,
+          ),
+        );
+      }
     }
 
     _updateConversationLastMessage(
       conversationId: message.conversationId,
       lastMessage: getConversationPreviewText(message),
       lastMessageTime: message.createdAt,
+      incrementUnread: isFromPeer && !isActiveConv,
     );
   }
 
@@ -859,6 +971,7 @@ class ChatViewModel extends ChangeNotifier {
           clearReplyToMessageId: true,
           clearReplyMessage: true,
           clearSharedPost: true,
+          clearSharedReel: true,
         );
         changed = true;
       }
@@ -902,6 +1015,7 @@ class ChatViewModel extends ChangeNotifier {
     required int conversationId,
     required String lastMessage,
     required String lastMessageTime,
+    bool incrementUnread = false,
   }) {
     final index = _conversations.indexWhere(
       (c) => c.conversationId == conversationId,
@@ -909,12 +1023,22 @@ class ChatViewModel extends ChangeNotifier {
 
     if (index != -1) {
       final old = _conversations[index];
+      final nextUnread = incrementUnread
+          ? old.unreadCount + 1
+          : old.unreadCount;
       final updated = old.copyWith(
         lastMessage: lastMessage,
         lastMessageTime: lastMessageTime,
+        unreadCount: nextUnread,
       );
       _conversations.removeAt(index);
       _conversations.insert(0, updated);
+      if (incrementUnread) {
+        _recalculateTotalUnread();
+      }
+      notifyListeners();
+    } else if (incrementUnread) {
+      _totalUnread++;
       notifyListeners();
     }
   }
@@ -957,6 +1081,7 @@ class ChatViewModel extends ChangeNotifier {
     _isSharingPost = false;
     _activeConversationId = null;
     _currentUserId = null;
+    _totalUnread = 0;
     notifyListeners();
   }
 

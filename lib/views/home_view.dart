@@ -4,15 +4,20 @@ import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/story_model.dart';
+import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
 import 'package:ziesocial/viewmodel/comment_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
+import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
 import 'package:ziesocial/viewmodel/post_viewmodel.dart';
 import 'package:ziesocial/viewmodel/profile_viewmodel.dart';
+import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 import 'package:ziesocial/viewmodel/story_viewmodel.dart';
 import 'package:ziesocial/views/create_story_view.dart';
 import 'package:ziesocial/views/login_view.dart';
+import 'package:ziesocial/views/notifications_view.dart';
 import 'package:ziesocial/views/profile_view.dart';
 import 'package:ziesocial/views/saved_posts_view.dart';
+import 'package:ziesocial/views/search_view.dart';
 import 'package:ziesocial/views/story_viewer_view.dart';
 import 'package:ziesocial/widget/post_card.dart';
 
@@ -50,6 +55,8 @@ class _HomeViewState extends State<HomeView> {
 
       context.read<PostViewModel>().fetchPosts(userId: userId);
       context.read<StoryViewModel>().fetchStories(userId: userId);
+      context.read<NotificationViewModel>().fetchNotifications();
+      context.read<ChatViewModel>().fetchConversations(userId: userId);
 
       // Inisialisasi Pusher dan hubungkan event realtime
       _pusherService.init(currentUserId: userId).then((_) {
@@ -149,11 +156,18 @@ class _HomeViewState extends State<HomeView> {
     super.dispose();
   }
 
-  void _logout(BuildContext context) {
+  Future<void> _logout(BuildContext context) async {
+    final navigator = Navigator.of(context);
+    final notificationVm = context.read<NotificationViewModel>();
+    final reelVm = context.read<ReelViewModel>();
     context.read<ProfileViewModel>().clearAll();
-    context.read<LoginViewModel>().logout();
-    Navigator.pushAndRemoveUntil(
-      context,
+    context.read<ChatViewModel>().clear();
+    await context.read<LoginViewModel>().logout(
+      notificationViewModel: notificationVm,
+      reelViewModel: reelVm,
+    );
+    if (!mounted) return;
+    navigator.pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => const LoginView()),
       (route) => false,
     );
@@ -178,6 +192,9 @@ class _HomeViewState extends State<HomeView> {
                   refresh: true,
                 ),
                 context.read<StoryViewModel>().fetchStories(userId: userId),
+                context.read<NotificationViewModel>().fetchNotifications(
+                  refresh: true,
+                ),
               ]);
             }
           },
@@ -326,71 +343,164 @@ class _HomeHeader extends StatelessWidget {
           ),
           Align(
             alignment: Alignment.centerRight,
-            child: PopupMenuButton<String>(
-              tooltip: 'Menu akun',
-              icon: const Icon(
-                Icons.notifications_none_rounded,
-                color: _primaryColor,
-                size: 24,
-              ),
-              onSelected: (value) {
-                if (value == 'logout') onLogout();
-                if (value == 'profile') {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const ProfileView()),
-                  );
-                }
-                if (value == 'saved') {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (_) => const SavedPostsView()),
-                  );
-                }
-              },
-              itemBuilder: (_) => const [
-                PopupMenuItem(
-                  value: 'profile',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.person_outline_rounded,
-                        size: 20,
-                        color: _primaryColor,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Cari pengguna',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(
+                    minWidth: 36,
+                    minHeight: 36,
+                  ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const SearchView(isTab: false),
                       ),
-                      SizedBox(width: 10),
-                      Text('Profil Saya'),
-                    ],
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.search_rounded,
+                    color: _primaryColor,
+                    size: 24,
                   ),
                 ),
-                PopupMenuItem(
-                  value: 'saved',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.bookmark_outline_rounded,
-                        size: 20,
-                        color: _primaryColor,
+                Consumer<NotificationViewModel>(
+                  builder: (context, notifVm, _) {
+                    final unread = notifVm.unreadCount;
+                    return IconButton(
+                      tooltip: 'Notifikasi',
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(
+                        minWidth: 36,
+                        minHeight: 36,
                       ),
-                      SizedBox(width: 10),
-                      Text('Postingan Tersimpan'),
-                    ],
-                  ),
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const NotificationsView(),
+                          ),
+                        );
+                      },
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          const Icon(
+                            Icons.notifications_none_rounded,
+                            color: _primaryColor,
+                            size: 24,
+                          ),
+                          if (unread > 0)
+                            Positioned(
+                              right: -6,
+                              top: -5,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4.5,
+                                  vertical: 1,
+                                ),
+                                constraints: const BoxConstraints(
+                                  minWidth: 16,
+                                  minHeight: 16,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: const Color(0xFF6C5CE7),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 1.5,
+                                  ),
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    unread > 99 ? '99+' : '$unread',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.1,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
                 ),
-                PopupMenuDivider(),
-                PopupMenuItem(
-                  value: 'logout',
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.logout_rounded,
-                        size: 20,
-                        color: Colors.redAccent,
-                      ),
-                      SizedBox(width: 10),
-                      Text('Logout'),
-                    ],
+                PopupMenuButton<String>(
+                  tooltip: 'Menu akun',
+                  icon: const Icon(
+                    Icons.more_vert_rounded,
+                    color: _primaryColor,
+                    size: 23,
                   ),
+                  onSelected: (value) {
+                    if (value == 'logout') onLogout();
+                    if (value == 'profile') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const ProfileView()),
+                      );
+                    }
+                    if (value == 'saved') {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const SavedPostsView(),
+                        ),
+                      );
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'profile',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.person_outline_rounded,
+                            size: 20,
+                            color: _primaryColor,
+                          ),
+                          SizedBox(width: 10),
+                          Text('Profil Saya'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuItem(
+                      value: 'saved',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.bookmark_outline_rounded,
+                            size: 20,
+                            color: _primaryColor,
+                          ),
+                          SizedBox(width: 10),
+                          Text('Postingan Tersimpan'),
+                        ],
+                      ),
+                    ),
+                    PopupMenuDivider(),
+                    PopupMenuItem(
+                      value: 'logout',
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.logout_rounded,
+                            size: 20,
+                            color: Colors.redAccent,
+                          ),
+                          SizedBox(width: 10),
+                          Text('Logout'),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

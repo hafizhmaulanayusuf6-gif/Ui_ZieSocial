@@ -41,6 +41,7 @@ dependencies:
   lottie: ^3.3.3
   provider: ^6.1.5+1
   pusher_channels_flutter: ^2.6.0
+  video_player: ^2.10.1
 
 dev_dependencies:
   # The "flutter_lints" package below contains a set of recommended lints to

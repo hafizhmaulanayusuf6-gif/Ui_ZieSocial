@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:ziesocial/model/chat_model.dart';
 import 'package:ziesocial/model/post_model.dart';
+import 'package:ziesocial/model/reel_model.dart';
 import 'package:ziesocial/model/user_profile_model.dart';
 import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
 import 'package:ziesocial/viewmodel/search_viewmodel.dart';
@@ -48,14 +49,19 @@ class _ShareRecipient {
 }
 
 class SharePostBottomSheet extends StatefulWidget {
-  final PostModel post;
+  final PostModel? post;
+  final ReelModel? reel;
   final int currentUserId;
 
   const SharePostBottomSheet({
     super.key,
-    required this.post,
+    this.post,
+    this.reel,
     required this.currentUserId,
-  });
+  }) : assert(
+         (post != null) != (reel != null),
+         'Harus menyertakan tepat satu antara post atau reel.',
+       );
 
   @override
   State<SharePostBottomSheet> createState() => _SharePostBottomSheetState();
@@ -63,6 +69,14 @@ class SharePostBottomSheet extends StatefulWidget {
 
 class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
   static const Color _primaryColor = Color(0xFF4F46E5);
+
+  bool get _isReel => widget.reel != null;
+  String get _targetUsername =>
+      widget.reel?.username ?? widget.post?.username ?? 'Pengguna';
+  String get _targetCaption =>
+      widget.reel?.caption ?? widget.post?.caption ?? '';
+  String get _targetImageUrl =>
+      widget.reel?.thumbnailUrl ?? widget.post?.imageUrl ?? '';
 
   final TextEditingController _searchController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
@@ -122,13 +136,21 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
       _submitError = null;
     });
 
-    final sentConversation = await chatVm.sharePostToChat(
-      senderId: widget.currentUserId,
-      postId: widget.post.id,
-      conversationId: recipient.conversationId,
-      targetUserId: recipient.targetUserId,
-      note: note,
-    );
+    final sentConversation = _isReel
+        ? await chatVm.shareReelToChat(
+            senderId: widget.currentUserId,
+            reelId: widget.reel!.id,
+            conversationId: recipient.conversationId,
+            targetUserId: recipient.targetUserId,
+            note: note,
+          )
+        : await chatVm.sharePostToChat(
+            senderId: widget.currentUserId,
+            postId: widget.post!.id,
+            conversationId: recipient.conversationId,
+            targetUserId: recipient.targetUserId,
+            note: note,
+          );
 
     if (!mounted) return;
 
@@ -136,7 +158,11 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
       Navigator.pop(context, sentConversation);
     } else {
       setState(() {
-        _submitError = chatVm.messagesError ?? 'Gagal membagikan postingan.';
+        _submitError =
+            chatVm.messagesError ??
+            (_isReel
+                ? 'Gagal membagikan reel.'
+                : 'Gagal membagikan postingan.');
       });
     }
   }
@@ -205,8 +231,12 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                           Expanded(
                             child: Text(
                               _selectedRecipient == null
-                                  ? 'Bagikan Postingan'
-                                  : 'Kirim Postingan',
+                                  ? (_isReel
+                                        ? 'Bagikan Reel'
+                                        : 'Bagikan Postingan')
+                                  : (_isReel
+                                        ? 'Kirim Reel'
+                                        : 'Kirim Postingan'),
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
@@ -595,7 +625,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
           ),
           const SizedBox(height: 12),
 
-          // Preview ringkas postingan yang akan dibagikan
+          // Preview ringkas konten yang akan dibagikan
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
@@ -606,11 +636,11 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (widget.post.imageUrl.isNotEmpty)
+                if (_targetImageUrl.isNotEmpty)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(8),
                     child: Image.network(
-                      widget.post.imageUrl,
+                      _targetImageUrl,
                       width: 56,
                       height: 56,
                       fit: BoxFit.cover,
@@ -619,8 +649,10 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                         height: 56,
                         color: const Color(0xFFE5E7EB),
                         alignment: Alignment.center,
-                        child: const Icon(
-                          Icons.image_not_supported_outlined,
+                        child: Icon(
+                          _isReel
+                              ? Icons.movie_creation_outlined
+                              : Icons.image_not_supported_outlined,
                           size: 20,
                           color: Colors.black38,
                         ),
@@ -632,14 +664,18 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                     width: 56,
                     height: 56,
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE5E7EB),
+                      color: _isReel
+                          ? const Color(0xFF1F2937)
+                          : const Color(0xFFE5E7EB),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     alignment: Alignment.center,
-                    child: const Icon(
-                      Icons.article_outlined,
-                      size: 22,
-                      color: Colors.black45,
+                    child: Icon(
+                      _isReel
+                          ? Icons.play_circle_outline_rounded
+                          : Icons.article_outlined,
+                      size: 24,
+                      color: _isReel ? Colors.white : Colors.black45,
                     ),
                   ),
                 const SizedBox(width: 10),
@@ -648,7 +684,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        '@${widget.post.username}',
+                        '@$_targetUsername',
                         style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
@@ -659,15 +695,17 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        widget.post.caption.trim().isNotEmpty
-                            ? widget.post.caption.trim()
-                            : 'Postingan tanpa caption',
+                        _targetCaption.trim().isNotEmpty
+                            ? _targetCaption.trim()
+                            : (_isReel
+                                  ? 'Reel tanpa caption'
+                                  : 'Postingan tanpa caption'),
                         style: TextStyle(
                           fontSize: 12.5,
-                          color: widget.post.caption.trim().isNotEmpty
+                          color: _targetCaption.trim().isNotEmpty
                               ? const Color(0xFF4B5563)
                               : Colors.black38,
-                          fontStyle: widget.post.caption.trim().isNotEmpty
+                          fontStyle: _targetCaption.trim().isNotEmpty
                               ? FontStyle.normal
                               : FontStyle.italic,
                         ),

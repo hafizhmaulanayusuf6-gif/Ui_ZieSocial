@@ -55,12 +55,14 @@ class ConversationModel {
   final String? lastMessage;
   final String? lastMessageTime;
   final PeerModel peer;
+  final int unreadCount;
 
   const ConversationModel({
     required this.conversationId,
     this.lastMessage,
     this.lastMessageTime,
     required this.peer,
+    this.unreadCount = 0,
   });
 
   factory ConversationModel.fromJson(Map<String, dynamic> json) {
@@ -74,6 +76,7 @@ class ConversationModel {
             ? Map<String, dynamic>.from(rawPeer)
             : <String, dynamic>{},
       ),
+      unreadCount: _parseInt(json['unread_count']),
     );
   }
 
@@ -82,12 +85,14 @@ class ConversationModel {
     String? lastMessage,
     String? lastMessageTime,
     PeerModel? peer,
+    int? unreadCount,
   }) {
     return ConversationModel(
       conversationId: conversationId ?? this.conversationId,
       lastMessage: lastMessage ?? this.lastMessage,
       lastMessageTime: lastMessageTime ?? this.lastMessageTime,
       peer: peer ?? this.peer,
+      unreadCount: unreadCount ?? this.unreadCount,
     );
   }
 }
@@ -215,11 +220,93 @@ class SharedPostPreviewModel {
   };
 }
 
+class SharedReelPreviewModel {
+  final int? id;
+  final int? userId;
+  final String username;
+  final String name;
+  final String avatarUrl;
+  final String thumbnailUrl;
+  final String videoUrl;
+  final String streamUrl;
+  final String caption;
+  final int durationSec;
+  final bool isAvailable;
+
+  const SharedReelPreviewModel({
+    this.id,
+    this.userId,
+    this.username = '',
+    this.name = '',
+    this.avatarUrl = '',
+    this.thumbnailUrl = '',
+    this.videoUrl = '',
+    this.streamUrl = '',
+    this.caption = '',
+    this.durationSec = 0,
+    this.isAvailable = false,
+  });
+
+  bool get canOpen => isAvailable && id != null && id! > 0;
+
+  factory SharedReelPreviewModel.fromJson(Map<String, dynamic> json) {
+    final author = json['author'] is Map
+        ? Map<String, dynamic>.from(json['author'] as Map)
+        : <String, dynamic>{};
+
+    final parsedId = _parseNullableInt(json['id']);
+    final parsedUserId = _parseNullableInt(json['user_id'] ?? author['id']);
+    final rawAvailable = json.containsKey('is_available')
+        ? _parseBool(json['is_available'])
+        : (parsedId != null && parsedId > 0);
+    final available = rawAvailable && parsedId != null && parsedId > 0;
+
+    final rawAvatar =
+        (json['avatar'] ?? author['avatar'] ?? json['avatar_url'] ?? '')
+            .toString();
+    final rawThumb = (json['thumbnail_url'] ?? '').toString();
+    final rawVideo = (json['video_url'] ?? '').toString();
+    final rawStream = (json['stream_url'] ?? '').toString();
+
+    return SharedReelPreviewModel(
+      id: available ? parsedId : null,
+      userId: available ? parsedUserId : null,
+      username: available
+          ? (json['username'] ?? author['username'] ?? '').toString()
+          : '',
+      name: available ? (json['name'] ?? author['name'] ?? '').toString() : '',
+      avatarUrl: available ? PostModel.resolveImageUrl(rawAvatar) : '',
+      thumbnailUrl: available ? PostModel.resolveImageUrl(rawThumb) : '',
+      videoUrl: available ? PostModel.resolveImageUrl(rawVideo) : '',
+      streamUrl: available ? PostModel.resolveImageUrl(rawStream) : '',
+      caption: available ? (json['caption'] ?? '').toString() : '',
+      durationSec: available ? _parseInt(json['duration_sec']) : 0,
+      isAvailable: available,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'user_id': userId,
+    'username': username,
+    'name': name,
+    'avatar': avatarUrl,
+    'thumbnail_url': thumbnailUrl,
+    'video_url': videoUrl,
+    'stream_url': streamUrl,
+    'caption': caption,
+    'duration_sec': durationSec,
+    'is_available': isAvailable,
+  };
+}
+
 class ChatMessageModel {
   static const String typeText = 'text';
   static const String typeSharedPost = 'shared_post';
+  static const String typeSharedReel = 'shared_reel';
   static const String deletedPlaceholder = 'Pesan ini telah dihapus';
   static const String sharedPostFallbackPreview = 'Membagikan postingan';
+  static const String sharedReelFallbackPreview = 'Membagikan reel';
 
   final int id;
   final int conversationId;
@@ -229,6 +316,8 @@ class ChatMessageModel {
   final String messageType;
   final int? sharedPostId;
   final SharedPostPreviewModel? sharedPost;
+  final int? sharedReelId;
+  final SharedReelPreviewModel? sharedReel;
   final String message;
   final bool isEdited;
   final String? editedAt;
@@ -245,6 +334,8 @@ class ChatMessageModel {
     this.messageType = typeText,
     this.sharedPostId,
     this.sharedPost,
+    this.sharedReelId,
+    this.sharedReel,
     required this.message,
     this.isEdited = false,
     this.editedAt,
@@ -254,6 +345,7 @@ class ChatMessageModel {
   });
 
   bool get isSharedPost => messageType == typeSharedPost;
+  bool get isSharedReel => messageType == typeSharedReel;
 
   /// Teks preview yang aman untuk daftar percakapan.
   String get conversationPreviewText {
@@ -263,6 +355,10 @@ class ChatMessageModel {
     if (isSharedPost) {
       final note = message.trim();
       return note.isNotEmpty ? note : sharedPostFallbackPreview;
+    }
+    if (isSharedReel) {
+      final note = message.trim();
+      return note.isNotEmpty ? note : sharedReelFallbackPreview;
     }
     return message;
   }
@@ -288,6 +384,17 @@ class ChatMessageModel {
         ? null
         : _parseNullableInt(json['shared_post_id']) ?? parsedSharedPost?.id;
 
+    final rawSharedReel = json['shared_reel'];
+    final parsedSharedReel = !isDeleted && rawSharedReel is Map
+        ? SharedReelPreviewModel.fromJson(
+            Map<String, dynamic>.from(rawSharedReel),
+          )
+        : null;
+
+    final parsedSharedReelId = isDeleted
+        ? null
+        : _parseNullableInt(json['shared_reel_id']) ?? parsedSharedReel?.id;
+
     return ChatMessageModel(
       id: _parseInt(json['id'] ?? json['message_id']),
       conversationId: _parseInt(json['conversation_id']),
@@ -299,6 +406,8 @@ class ChatMessageModel {
       messageType: normalizedType,
       sharedPostId: parsedSharedPostId,
       sharedPost: parsedSharedPost,
+      sharedReelId: parsedSharedReelId,
+      sharedReel: parsedSharedReel,
       message: isDeleted ? '' : (json['message']?.toString() ?? ''),
       isEdited: isDeleted ? false : _parseBool(json['is_edited']),
       editedAt: isDeleted ? null : json['edited_at']?.toString(),
@@ -320,6 +429,9 @@ class ChatMessageModel {
     int? sharedPostId,
     bool clearSharedPost = false,
     SharedPostPreviewModel? sharedPost,
+    int? sharedReelId,
+    bool clearSharedReel = false,
+    SharedReelPreviewModel? sharedReel,
     String? message,
     bool? isEdited,
     String? editedAt,
@@ -344,6 +456,10 @@ class ChatMessageModel {
           ? null
           : (sharedPostId ?? this.sharedPostId),
       sharedPost: clearSharedPost ? null : (sharedPost ?? this.sharedPost),
+      sharedReelId: clearSharedReel
+          ? null
+          : (sharedReelId ?? this.sharedReelId),
+      sharedReel: clearSharedReel ? null : (sharedReel ?? this.sharedReel),
       message: message ?? this.message,
       isEdited: isEdited ?? this.isEdited,
       editedAt: clearEditedAt ? null : (editedAt ?? this.editedAt),
@@ -362,6 +478,8 @@ class ChatMessageModel {
     'message_type': messageType,
     'shared_post_id': sharedPostId,
     'shared_post': sharedPost?.toJson(),
+    'shared_reel_id': sharedReelId,
+    'shared_reel': sharedReel?.toJson(),
     'message': message,
     'is_edited': isEdited,
     'edited_at': editedAt,

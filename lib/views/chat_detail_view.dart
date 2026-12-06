@@ -6,8 +6,11 @@ import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/chat_model.dart';
 import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
+import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 import 'package:ziesocial/views/post_detail_view.dart';
+import 'package:ziesocial/views/reels_view.dart';
 import 'package:ziesocial/widget/shared_post_preview_card.dart';
+import 'package:ziesocial/widget/shared_reel_preview_card.dart';
 
 class ChatDetailView extends StatefulWidget {
   final int conversationId;
@@ -31,20 +34,24 @@ class _ChatDetailViewState extends State<ChatDetailView>
   final PusherService _pusherService = PusherService();
 
   int _currentUserId = 0;
+  ChatViewModel? _chatViewModel;
   ChatMessageModel? _replyingTo;
   int? _openingPostMessageId;
+  int? _openingReelMessageId;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final user = context.read<LoginViewModel>().user;
       final uid = int.tryParse(user?.id ?? '0') ?? 0;
       _currentUserId = uid;
 
       if (uid > 0) {
         final chatVm = context.read<ChatViewModel>();
+        _chatViewModel = chatVm;
         chatVm.setActiveConversation(widget.conversationId);
         chatVm.initRealtime(currentUserId: uid);
 
@@ -60,7 +67,17 @@ class _ChatDetailViewState extends State<ChatDetailView>
 
         chatVm
             .fetchMessages(conversationId: widget.conversationId, userId: uid)
-            .then((_) => _scrollToBottom(force: true));
+            .then((_) {
+              if (!mounted) return;
+              final lastId = chatVm.messages.isNotEmpty
+                  ? chatVm.messages.last.id
+                  : null;
+              chatVm.markConversationAsRead(
+                conversationId: widget.conversationId,
+                lastReadMessageId: lastId,
+              );
+              _scrollToBottom(force: true);
+            });
       }
     });
   }
@@ -83,12 +100,13 @@ class _ChatDetailViewState extends State<ChatDetailView>
     WidgetsBinding.instance.removeObserver(this);
     if (_currentUserId > 0) {
       try {
-        context.read<ChatViewModel>().stopTypingImmediately(
+        _chatViewModel?.stopTypingImmediately(
           conversationId: widget.conversationId,
           userId: _currentUserId,
         );
       } catch (_) {}
     }
+    _chatViewModel?.setActiveConversation(null);
     _pusherService.unregisterMessageListener(widget.conversationId);
     _textController.dispose();
     _scrollController.dispose();
@@ -200,6 +218,40 @@ class _ChatDetailViewState extends State<ChatDetailView>
       );
     } else {
       final error = chatVm.messagesError ?? 'Postingan tidak tersedia.';
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(error)));
+    }
+  }
+
+  Future<void> _openSharedReel(ChatMessageModel message) async {
+    final sharedReel = message.sharedReel;
+    if (sharedReel == null || !sharedReel.canOpen) return;
+    if (_openingReelMessageId != null) return;
+
+    setState(() {
+      _openingReelMessageId = message.id;
+    });
+
+    final reelVm = context.read<ReelViewModel>();
+    final reel = await reelVm.fetchReelDetail(
+      sharedReel.id!,
+      userId: _currentUserId,
+    );
+
+    if (!mounted) return;
+    setState(() {
+      _openingReelMessageId = null;
+    });
+
+    if (reel != null) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => ReelsView(initialReel: reel)),
+      );
+    } else {
+      final error = reelVm.errorMessage ?? 'Reel tidak tersedia.';
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(
         context,
@@ -924,6 +976,29 @@ class _ChatDetailViewState extends State<ChatDetailView>
                     isLoading: _openingPostMessageId == msg.id,
                     onTap: msg.sharedPost?.canOpen == true
                         ? () => _openSharedPost(msg)
+                        : null,
+                  ),
+                  if (msg.message.trim().isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        msg.message,
+                        style: TextStyle(
+                          color: isMe ? Colors.white : Colors.black87,
+                          fontSize: 14.5,
+                        ),
+                      ),
+                    ),
+                  ],
+                ] else if (msg.isSharedReel) ...[
+                  SharedReelPreviewCard(
+                    sharedReel: msg.sharedReel,
+                    isMe: isMe,
+                    accentColor: primaryColor,
+                    isLoading: _openingReelMessageId == msg.id,
+                    onTap: msg.sharedReel?.canOpen == true
+                        ? () => _openSharedReel(msg)
                         : null,
                   ),
                   if (msg.message.trim().isNotEmpty) ...[

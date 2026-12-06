@@ -9,6 +9,8 @@ import 'package:ziesocial/core/google_auth_service.dart';
 import 'package:ziesocial/core/network.dart';
 import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/user_model.dart';
+import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
+import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 
 class LoginViewModel extends ChangeNotifier {
   final ApiClient _apiClient;
@@ -21,12 +23,25 @@ class LoginViewModel extends ChangeNotifier {
   bool _wasGoogleCancelled = false;
   String? _errorMessage;
   UserModel? _user;
+  String? _token;
 
   bool get isLoading => _isLoading;
   bool get isGoogleLoading => _isGoogleLoading;
   bool get wasGoogleCancelled => _wasGoogleCancelled;
   String? get errorMessage => _errorMessage;
   UserModel? get user => _user;
+  String? get token => _token;
+
+  void _syncAuthToken(String? rawToken) {
+    final trimmed = rawToken?.trim();
+    _token = (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
+    _apiClient.setAuthToken(_token);
+    PusherService().setAuthToken(_token);
+  }
+
+  void restoreSessionToken() {
+    _syncAuthToken(_token);
+  }
 
   Future<bool> login({required String email, required String password}) async {
     _isLoading = true;
@@ -42,6 +57,7 @@ class LoginViewModel extends ChangeNotifier {
         body: {'email': email, 'password': password},
       );
       _user = UserModel.fromJson(response['user']);
+      _syncAuthToken(response['token']?.toString());
 
       final uid = int.tryParse(_user?.id ?? '0') ?? 0;
       if (uid > 0) {
@@ -104,6 +120,7 @@ class LoginViewModel extends ChangeNotifier {
       }
 
       _user = parsedUser;
+      _syncAuthToken(response['token']?.toString());
       FcmService().onUserLogin(uid);
       return true;
     } on SocketException {
@@ -142,13 +159,42 @@ class LoginViewModel extends ChangeNotifier {
     }
   }
 
-  void logout() {
+  Future<void> logout({
+    NotificationViewModel? notificationViewModel,
+    ReelViewModel? reelViewModel,
+  }) async {
     final uid = int.tryParse(_user?.id ?? '0') ?? 0;
-    if (uid > 0) {
-      FcmService().onUserLogout(uid);
+    final activeToken = _token;
+
+    if (activeToken != null && activeToken.isNotEmpty) {
+      try {
+        await _apiClient
+            .post(
+              ApiConstants.logout,
+              body: const {},
+              headers: {'Authorization': 'Bearer $activeToken'},
+            )
+            .timeout(const Duration(seconds: 3));
+      } catch (e) {
+        debugPrint('Logout endpoint warning: $e');
+      }
     }
-    PusherService().disconnect();
+
+    if (uid > 0) {
+      try {
+        await FcmService()
+            .onUserLogout(uid)
+            .timeout(const Duration(seconds: 3));
+      } catch (e) {
+        debugPrint('FCM logout warning: $e');
+      }
+    }
+
+    _syncAuthToken(null);
+    await PusherService().disconnect();
     unawaited(_googleAuthService.signOut());
+    notificationViewModel?.clear();
+    reelViewModel?.clear();
     _user = null;
 
     notifyListeners();

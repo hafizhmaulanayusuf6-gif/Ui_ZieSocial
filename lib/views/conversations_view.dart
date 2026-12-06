@@ -305,29 +305,70 @@ class _ConversationsViewState extends State<ConversationsView>
                       ),
                     ],
                   ),
-                  subtitle: isTyping
-                      ? const Text(
-                          'Mengetik...',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: primaryColor,
-                            fontWeight: FontWeight.w500,
-                            fontStyle: FontStyle.italic,
+                  subtitle: Row(
+                    children: [
+                      Expanded(
+                        child: isTyping
+                            ? const Text(
+                                'Mengetik...',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: primaryColor,
+                                  fontWeight: FontWeight.w500,
+                                  fontStyle: FontStyle.italic,
+                                ),
+                              )
+                            : Text(
+                                conv.lastMessage ?? 'Memulai percakapan',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: conv.unreadCount > 0
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                  color: conv.unreadCount > 0
+                                      ? Colors.black87
+                                      : (conv.lastMessage != null
+                                            ? Colors.black54
+                                            : Colors.grey),
+                                ),
+                              ),
+                      ),
+                      if (conv.unreadCount > 0) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6.5,
+                            vertical: 2,
                           ),
-                        )
-                      : Text(
-                          conv.lastMessage ?? 'Memulai percakapan',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: conv.lastMessage != null
-                                ? Colors.black54
-                                : Colors.grey,
+                          constraints: const BoxConstraints(
+                            minWidth: 20,
+                            minHeight: 20,
+                          ),
+                          decoration: BoxDecoration(
+                            color: primaryColor,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Center(
+                            child: Text(
+                              conv.unreadCount > 99
+                                  ? '99+'
+                                  : '${conv.unreadCount}',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                height: 1.1,
+                              ),
+                            ),
                           ),
                         ),
+                      ],
+                    ],
+                  ),
                   onTap: () async {
                     await Navigator.push(
                       context,

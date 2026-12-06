@@ -1,8 +1,59 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+class _ProgressMultipartRequest extends http.MultipartRequest {
+  final void Function(double progress)? onSendProgress;
+
+  _ProgressMultipartRequest(super.method, super.url, {this.onSendProgress});
+
+  @override
+  http.ByteStream finalize() {
+    final byteStream = super.finalize();
+    if (onSendProgress == null) return byteStream;
+
+    final total = contentLength;
+    int bytesSent = 0;
+    double lastReported = -1.0;
+
+    final trackedStream = byteStream.transform(
+      StreamTransformer<List<int>, List<int>>.fromHandlers(
+        handleData: (data, sink) {
+          bytesSent += data.length;
+          if (total > 0) {
+            final progress = (bytesSent / total).clamp(0.0, 1.0);
+            if (progress - lastReported >= 0.02 || progress >= 1.0) {
+              lastReported = progress;
+              onSendProgress!(progress);
+            }
+          }
+          sink.add(data);
+        },
+      ),
+    );
+
+    return http.ByteStream(trackedStream);
+  }
+}
+
 class ApiClient {
+  String? _authToken;
+
+  String? get authToken => _authToken;
+
+  void setAuthToken(String? token) {
+    final trimmed = token?.trim();
+    _authToken = (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
+  }
+
+  Map<String, String> _authHeaders() {
+    if (_authToken == null || _authToken!.isEmpty) {
+      return const {};
+    }
+    return {'Authorization': 'Bearer $_authToken'};
+  }
+
   Map<String, dynamic> _handleResponse(http.Response response) {
     final data = jsonDecode(response.body);
 
@@ -10,7 +61,12 @@ class ApiClient {
       return Map<String, dynamic>.from(data);
     }
 
-    throw Exception(data['message'] ?? 'Terjadi kesalahan pada server.');
+    final errorObj = data is Map ? data['error'] : null;
+    final errorMsg =
+        (data is Map ? data['message'] : null) ??
+        (errorObj is Map ? errorObj['message'] : null) ??
+        'Terjadi kesalahan pada server.';
+    throw Exception(errorMsg);
   }
 
   Future<Map<String, dynamic>> post(
@@ -23,6 +79,7 @@ class ApiClient {
       headers: {
         'Content-Type': 'application/json',
         'ngrok-skip-browser-warning': 'true',
+        ..._authHeaders(),
         ...?headers,
       },
       body: jsonEncode(body),
@@ -35,16 +92,40 @@ class ApiClient {
     String url, {
     required String filePath,
     required String fieldName,
+    Map<String, String>? extraFiles,
     Map<String, String>? fields,
     Map<String, String>? headers,
+    void Function(double progress)? onSendProgress,
+    bool includeAuthHeader = true,
+    bool includeNgrokHeader = true,
   }) async {
-    final request = http.MultipartRequest('POST', Uri.parse(url));
-    request.headers['ngrok-skip-browser-warning'] = 'true';
+    final request = _ProgressMultipartRequest(
+      'POST',
+      Uri.parse(url),
+      onSendProgress: onSendProgress,
+    );
+    if (includeNgrokHeader) {
+      request.headers['ngrok-skip-browser-warning'] = 'true';
+    }
+    if (includeAuthHeader) {
+      request.headers.addAll(_authHeaders());
+    }
     if (headers != null) {
       request.headers.addAll(headers);
     }
 
     request.files.add(await http.MultipartFile.fromPath(fieldName, filePath));
+
+    if (extraFiles != null) {
+      for (final entry in extraFiles.entries) {
+        final extraPath = entry.value.trim();
+        if (extraPath.isNotEmpty) {
+          request.files.add(
+            await http.MultipartFile.fromPath(entry.key, extraPath),
+          );
+        }
+      }
+    }
 
     if (fields != null) {
       request.fields.addAll(fields);
@@ -66,6 +147,7 @@ class ApiClient {
       headers: {
         'Accept': 'application/json',
         'ngrok-skip-browser-warning': 'true',
+        ..._authHeaders(),
         ...?headers,
       },
     );

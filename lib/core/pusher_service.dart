@@ -13,6 +13,7 @@ class PusherService {
   final PusherChannelsFlutter _pusher = PusherChannelsFlutter.getInstance();
   bool _isInitialized = false;
   int? _currentUserId;
+  String? _authToken;
 
   final Set<String> _subscribedChannels = {};
   final Map<int, void Function(ChatMessageModel message)> _messageListeners =
@@ -65,10 +66,19 @@ class PusherService {
   void Function(int storyId, int userId)? onStoryDeleted;
 
   int? get currentUserId => _currentUserId;
+  String? get authToken => _authToken;
   bool get isInitialized => _isInitialized;
 
-  Future<void> init({required int currentUserId}) async {
+  void setAuthToken(String? token) {
+    final trimmed = token?.trim();
+    _authToken = (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
+  }
+
+  Future<void> init({required int currentUserId, String? authToken}) async {
     _currentUserId = currentUserId;
+    if (authToken != null) {
+      setAuthToken(authToken);
+    }
 
     if (_isInitialized) return;
 
@@ -115,6 +125,8 @@ class PusherService {
           'Content-Type': 'application/x-www-form-urlencoded',
           'Accept': 'application/json',
           'ngrok-skip-browser-warning': 'true',
+          if (_authToken != null && _authToken!.isNotEmpty)
+            'Authorization': 'Bearer $_authToken',
         },
         body: {
           'socket_id': socketId,
@@ -463,6 +475,7 @@ class PusherService {
       await _pusher.disconnect();
       _isInitialized = false;
       _currentUserId = null;
+      _authToken = null;
       _subscribedChannels.clear();
       _messageListeners.clear();
       onPresenceMemberAdded = null;
