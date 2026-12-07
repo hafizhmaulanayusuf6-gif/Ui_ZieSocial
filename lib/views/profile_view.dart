@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:ziesocial/model/post_model.dart';
 import 'package:ziesocial/model/user_profile_model.dart';
+import 'package:ziesocial/viewmodel/call_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
 import 'package:ziesocial/viewmodel/post_viewmodel.dart';
@@ -98,11 +99,13 @@ class _ProfileViewState extends State<ProfileView> {
     final navigator = Navigator.of(context);
     final notificationVm = context.read<NotificationViewModel>();
     final reelVm = context.read<ReelViewModel>();
+    final callVm = context.read<CallViewModel>();
     context.read<ProfileViewModel>().clearAll();
     context.read<ChatViewModel>().clear();
     await context.read<LoginViewModel>().logout(
       notificationViewModel: notificationVm,
       reelViewModel: reelVm,
+      callViewModel: callVm,
     );
     if (!mounted) return;
     navigator.pushAndRemoveUntil(

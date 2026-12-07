@@ -972,6 +972,7 @@ class ChatViewModel extends ChangeNotifier {
           clearReplyMessage: true,
           clearSharedPost: true,
           clearSharedReel: true,
+          clearCallLog: true,
         );
         changed = true;
       }

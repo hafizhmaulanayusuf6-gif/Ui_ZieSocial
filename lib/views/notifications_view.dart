@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/model/chat_model.dart';
 import 'package:ziesocial/model/notification_model.dart';
 import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
+import 'package:ziesocial/views/chat_detail_view.dart';
 import 'package:ziesocial/views/post_detail_view.dart';
 import 'package:ziesocial/views/profile_view.dart';
 
@@ -143,6 +145,36 @@ class _NotificationsViewState extends State<NotificationsView> {
             profileUserId: notif.actorId,
             username: notif.actorUsername,
           ),
+        ),
+      );
+      return;
+    }
+
+    if (notif.type == 'missed_call' &&
+        notif.conversationId != null &&
+        notif.conversationId! > 0 &&
+        notif.actorId > 0) {
+      final chatVm = context.read<ChatViewModel>();
+      PeerModel? resolvedPeer;
+      for (final conv in chatVm.conversations) {
+        if (conv.conversationId == notif.conversationId) {
+          resolvedPeer = conv.peer;
+          break;
+        }
+      }
+      final peer =
+          resolvedPeer ??
+          PeerModel(
+            id: notif.actorId,
+            username: notif.actorUsername,
+            name: notif.actorDisplayName,
+            avatar: null,
+          );
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) =>
+              ChatDetailView(conversationId: notif.conversationId!, peer: peer),
         ),
       );
     }

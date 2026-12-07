@@ -30,6 +30,42 @@ class FcmService {
   bool _isInitialized = false;
   bool _isFirebaseReady = false;
 
+  void Function(Map<String, dynamic> data)? _onIncomingCallReceived;
+  Map<String, dynamic>? _pendingIncomingCall;
+  DateTime? _pendingIncomingCallAt;
+
+  void Function(Map<String, dynamic> data)? get onIncomingCallReceived =>
+      _onIncomingCallReceived;
+
+  set onIncomingCallReceived(
+    void Function(Map<String, dynamic> data)? callback,
+  ) {
+    _onIncomingCallReceived = callback;
+    final pending = _pendingIncomingCall;
+    final pendingAt = _pendingIncomingCallAt;
+    if (callback != null && pending != null) {
+      _pendingIncomingCall = null;
+      _pendingIncomingCallAt = null;
+      final isFresh =
+          pendingAt != null &&
+          DateTime.now().difference(pendingAt).inSeconds <= 60;
+      if (isFresh) {
+        callback(pending);
+      }
+    }
+  }
+
+  void _dispatchIncomingCall(Map<String, dynamic> data) {
+    final payload = Map<String, dynamic>.from(data);
+    final listener = _onIncomingCallReceived;
+    if (listener != null) {
+      listener(payload);
+    } else {
+      _pendingIncomingCall = payload;
+      _pendingIncomingCallAt = DateTime.now();
+    }
+  }
+
   Future<void> init(ApiClient apiClient) async {
     if (_isInitialized) return;
     _apiClient = apiClient;
@@ -74,6 +110,9 @@ class FcmService {
           debugPrint(
             'FCM Foreground message received: ${message.notification?.title}',
           );
+          if (message.data['type']?.toString() == 'incoming_call') {
+            _dispatchIncomingCall(message.data);
+          }
         });
       } catch (e) {
         debugPrint('FCM onMessage warning: $e');
@@ -190,6 +229,10 @@ class FcmService {
     if (data.isEmpty) return;
 
     final type = data['type']?.toString();
+    if (type == 'incoming_call') {
+      _dispatchIncomingCall(data);
+      return;
+    }
     if (type == 'chat') {
       final conversationId =
           int.tryParse(data['conversation_id']?.toString() ?? '0') ?? 0;

@@ -81,6 +81,12 @@ class ApiConstants {
   static String get reelView => '$baseUrl/reels/view.php';
   static String get reelDelete => '$baseUrl/reels/delete.php';
 
+  // Voice & Video Call
+  static String get callStart => '$baseUrl/call/start.php';
+  static String get callRespond => '$baseUrl/call/respond.php';
+  static String get callEnd => '$baseUrl/call/end.php';
+  static String get callToken => '$baseUrl/call/token.php';
+
   // Pusher Client Configuration
   static const String pusherAppKey = '7773b9e0277a3e998164';
   static const String pusherCluster = 'ap1';

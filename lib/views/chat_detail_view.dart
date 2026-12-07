@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/chat_model.dart';
+import 'package:ziesocial/viewmodel/call_viewmodel.dart';
 import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
@@ -259,17 +261,97 @@ class _ChatDetailViewState extends State<ChatDetailView>
     }
   }
 
+  Future<void> _startCall(String callType) async {
+    debugPrint(
+      '[Call] ChatDetailView tap $callType (conv=${widget.conversationId}, peer=${widget.peer.id})',
+    );
+
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final callVm = context.read<CallViewModel>();
+      if (callVm.uiState != CallUiState.idle) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Panggilan lain sedang berlangsung.'),
+            backgroundColor: Color(0xFFDC2626),
+          ),
+        );
+        return;
+      }
+
+      final loginUid =
+          int.tryParse(context.read<LoginViewModel>().user?.id ?? '') ?? 0;
+      final effectiveUserId = _currentUserId > 0 ? _currentUserId : loginUid;
+
+      final peerName = widget.peer.name.isNotEmpty
+          ? widget.peer.name
+          : widget.peer.username;
+
+      final started = await callVm.startCall(
+        conversationId: widget.conversationId,
+        callType: callType,
+        peerId: widget.peer.id,
+        peerName: peerName,
+        peerAvatar: widget.peer.avatar,
+        currentUserId: effectiveUserId > 0 ? effectiveUserId : null,
+      );
+
+      if (!started && mounted) {
+        final rawError = callVm.errorMessage?.trim() ?? '';
+        callVm.clearError();
+        final error = rawError.isNotEmpty
+            ? rawError
+            : 'Tidak dapat memulai panggilan saat ini.';
+        final needsSettings = error.toLowerCase().contains('pengaturan');
+
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(error),
+            backgroundColor: const Color(0xFFDC2626),
+            action: needsSettings
+                ? SnackBarAction(
+                    label: 'Pengaturan',
+                    textColor: Colors.white,
+                    onPressed: () {
+                      openAppSettings();
+                    },
+                  )
+                : null,
+          ),
+        );
+      }
+    } catch (e) {
+      debugPrint('[Call] _startCall unexpected error: $e');
+      if (!mounted) return;
+      messenger.hideCurrentSnackBar();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            'Gagal memulai panggilan: ${e.toString().replaceFirst('Exception: ', '')}',
+          ),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    }
+  }
+
   void _showMessageActionsSheet(ChatMessageModel msg, Color primaryColor) {
     if (_currentUserId < 1) return;
     HapticFeedback.mediumImpact();
 
     final isMe = msg.senderId == _currentUserId;
     final isDeleted = msg.isDeletedForEveryone;
-    final canReply = !isDeleted;
-    final canCopy = !isDeleted && msg.message.trim().isNotEmpty;
+    final isCallLog = msg.isCallLog;
+    final canReply = !isDeleted && !isCallLog;
+    final canCopy = !isDeleted && !isCallLog && msg.message.trim().isNotEmpty;
     final canEdit =
-        isMe && !isDeleted && msg.messageType == ChatMessageModel.typeText;
-    final canDeleteForEveryone = isMe && !isDeleted;
+        isMe &&
+        !isDeleted &&
+        !isCallLog &&
+        msg.messageType == ChatMessageModel.typeText;
+    final canDeleteForEveryone = isMe && !isDeleted && !isCallLog;
 
     showModalBottomSheet<void>(
       context: context,
@@ -668,6 +750,34 @@ class _ChatDetailViewState extends State<ChatDetailView>
               ),
             ],
           ),
+          actions: [
+            Selector<CallViewModel, bool>(
+              selector: (_, vm) => vm.uiState == CallUiState.idle,
+              builder: (context, isIdle, _) {
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton(
+                      tooltip: 'Panggilan Suara',
+                      onPressed: isIdle ? () => _startCall('audio') : null,
+                      icon: Icon(
+                        Icons.call_outlined,
+                        color: isIdle ? primaryColor : Colors.black26,
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Panggilan Video',
+                      onPressed: isIdle ? () => _startCall('video') : null,
+                      icon: Icon(
+                        Icons.videocam_outlined,
+                        color: isIdle ? primaryColor : Colors.black26,
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
         ),
         body: Column(
           children: [
@@ -746,7 +856,7 @@ class _ChatDetailViewState extends State<ChatDetailView>
                       return _SwipeToReplyBubble(
                         key: ValueKey('msg_${msg.id}_$index'),
                         accentColor: primaryColor,
-                        enabled: !msg.isDeletedForEveryone,
+                        enabled: !msg.isDeletedForEveryone && !msg.isCallLog,
                         onReplyTriggered: () => _setReplyTarget(msg),
                         child: _buildMessageBubble(msg, isMe, primaryColor),
                       );
@@ -841,6 +951,9 @@ class _ChatDetailViewState extends State<ChatDetailView>
     Color primaryColor,
   ) {
     final isDeleted = msg.isDeletedForEveryone;
+    if (!isDeleted && msg.isCallLog) {
+      return _buildCallLogBubble(msg, isMe, primaryColor);
+    }
     final bubbleColor = isDeleted
         ? (isMe
               ? primaryColor.withValues(alpha: 0.72)
@@ -1047,6 +1160,102 @@ class _ChatDetailViewState extends State<ChatDetailView>
                     style: TextStyle(fontSize: 10, color: metaColor),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCallLogBubble(
+    ChatMessageModel msg,
+    bool isMe,
+    Color primaryColor,
+  ) {
+    final callLog = msg.callLog;
+    final status = callLog?.status ?? 'ended';
+    final isVideo =
+        callLog?.isVideo ?? msg.message.toLowerCase().contains('video');
+    final isMissedOrRejected = status == 'missed' || status == 'rejected';
+    final iconColor = isMissedOrRejected
+        ? const Color(0xFFDC2626)
+        : primaryColor;
+    final iconData = isMissedOrRejected
+        ? Icons.call_missed_rounded
+        : (isVideo ? Icons.videocam_rounded : Icons.call_rounded);
+
+    final summaryText =
+        callLog?.summaryText ??
+        (msg.message.trim().isNotEmpty
+            ? msg.message.trim()
+            : ChatMessageModel.callLogFallbackPreview);
+    final directionLabel = isMe ? 'Panggilan keluar' : 'Panggilan masuk';
+
+    return Align(
+      alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
+      child: GestureDetector(
+        onLongPress: () => _showMessageActionsSheet(msg, primaryColor),
+        child: Container(
+          margin: const EdgeInsets.symmetric(vertical: 4),
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isMissedOrRejected
+                  ? const Color(0xFFFECACA)
+                  : const Color(0xFFE5E7EB),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.03),
+                blurRadius: 4,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: iconColor.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(iconData, color: iconColor, size: 19),
+              ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      summaryText,
+                      style: TextStyle(
+                        color: isMissedOrRejected
+                            ? const Color(0xFFB91C1C)
+                            : const Color(0xFF1F2937),
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '$directionLabel · ${_formatTime(msg.createdAt)}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Colors.black45,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),

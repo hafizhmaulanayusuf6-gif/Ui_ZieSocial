@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/viewmodel/call_viewmodel.dart';
 import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/viewmodel/post_viewmodel.dart';
@@ -33,6 +34,22 @@ class _MainNavigationShellState extends State<MainNavigationShell> {
     null,
     null,
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final uid = int.tryParse(context.read<LoginViewModel>().user?.id ?? '');
+      if (uid == null || uid < 1) return;
+
+      context.read<CallViewModel>().bindSignaling(currentUserId: uid);
+      final chatVm = context.read<ChatViewModel>();
+      if (chatVm.conversations.isEmpty && !chatVm.isLoadingConversations) {
+        chatVm.fetchConversations(userId: uid);
+      }
+    });
+  }
 
   void _selectTab(int tabIndex) {
     if (tabIndex < 0 || tabIndex >= _pages.length) return;
