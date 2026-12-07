@@ -65,6 +65,13 @@ class PusherService {
   void Function(Map<String, dynamic> data)? onStoryCreated;
   void Function(int storyId, int userId)? onStoryDeleted;
 
+  // Realtime signaling untuk Voice/Video Call
+  void Function(Map<String, dynamic> data)? onCallInvite;
+  void Function(Map<String, dynamic> data)? onCallAccepted;
+  void Function(Map<String, dynamic> data)? onCallRejected;
+  void Function(Map<String, dynamic> data)? onCallEnded;
+  void Function(Map<String, dynamic> data)? onCallMissed;
+
   int? get currentUserId => _currentUserId;
   String? get authToken => _authToken;
   bool get isInitialized => _isInitialized;
@@ -295,6 +302,41 @@ class PusherService {
           if (targetConvId != null && userId != null) {
             onTypingStopped?.call(targetConvId, userId);
           }
+        } else if (event.eventName == 'call-invite' ||
+            event.eventName.endsWith('call-invite')) {
+          final payload = Map<String, dynamic>.from(data);
+          if (!payload.containsKey('conversation_id') && convId != null) {
+            payload['conversation_id'] = convId;
+          }
+          onCallInvite?.call(payload);
+        } else if (event.eventName == 'call-accepted' ||
+            event.eventName.endsWith('call-accepted')) {
+          final payload = Map<String, dynamic>.from(data);
+          if (!payload.containsKey('conversation_id') && convId != null) {
+            payload['conversation_id'] = convId;
+          }
+          onCallAccepted?.call(payload);
+        } else if (event.eventName == 'call-rejected' ||
+            event.eventName.endsWith('call-rejected')) {
+          final payload = Map<String, dynamic>.from(data);
+          if (!payload.containsKey('conversation_id') && convId != null) {
+            payload['conversation_id'] = convId;
+          }
+          onCallRejected?.call(payload);
+        } else if (event.eventName == 'call-ended' ||
+            event.eventName.endsWith('call-ended')) {
+          final payload = Map<String, dynamic>.from(data);
+          if (!payload.containsKey('conversation_id') && convId != null) {
+            payload['conversation_id'] = convId;
+          }
+          onCallEnded?.call(payload);
+        } else if (event.eventName == 'call-missed' ||
+            event.eventName.endsWith('call-missed')) {
+          final payload = Map<String, dynamic>.from(data);
+          if (!payload.containsKey('conversation_id') && convId != null) {
+            payload['conversation_id'] = convId;
+          }
+          onCallMissed?.call(payload);
         }
       }
 
@@ -495,6 +537,11 @@ class PusherService {
       onCommentDeleted = null;
       onStoryCreated = null;
       onStoryDeleted = null;
+      onCallInvite = null;
+      onCallAccepted = null;
+      onCallRejected = null;
+      onCallEnded = null;
+      onCallMissed = null;
     } catch (e) {
       debugPrint('Pusher disconnect warning: $e');
     }

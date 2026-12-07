@@ -9,6 +9,7 @@ import 'package:ziesocial/core/google_auth_service.dart';
 import 'package:ziesocial/core/network.dart';
 import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/user_model.dart';
+import 'package:ziesocial/viewmodel/call_viewmodel.dart';
 import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
 import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 
@@ -162,6 +163,7 @@ class LoginViewModel extends ChangeNotifier {
   Future<void> logout({
     NotificationViewModel? notificationViewModel,
     ReelViewModel? reelViewModel,
+    CallViewModel? callViewModel,
   }) async {
     final uid = int.tryParse(_user?.id ?? '0') ?? 0;
     final activeToken = _token;
@@ -195,6 +197,7 @@ class LoginViewModel extends ChangeNotifier {
     unawaited(_googleAuthService.signOut());
     notificationViewModel?.clear();
     reelViewModel?.clear();
+    callViewModel?.clear();
     _user = null;
 
     notifyListeners();

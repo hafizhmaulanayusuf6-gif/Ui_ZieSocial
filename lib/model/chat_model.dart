@@ -300,13 +300,94 @@ class SharedReelPreviewModel {
   };
 }
 
+class CallLogPreviewModel {
+  final int id;
+  final String callType;
+  final String status;
+  final int callerId;
+  final int calleeId;
+  final int durationSec;
+  final String? startedAt;
+  final String? endedAt;
+
+  const CallLogPreviewModel({
+    required this.id,
+    required this.callType,
+    required this.status,
+    required this.callerId,
+    required this.calleeId,
+    this.durationSec = 0,
+    this.startedAt,
+    this.endedAt,
+  });
+
+  bool get isVideo => callType == 'video';
+
+  String get formattedDuration {
+    final safe = durationSec < 0 ? 0 : durationSec;
+    final hours = safe ~/ 3600;
+    final minutes = (safe % 3600) ~/ 60;
+    final seconds = safe % 60;
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '$hours:$mm:$ss';
+    }
+    return '$mm:$ss';
+  }
+
+  String get summaryText {
+    final label = isVideo ? 'Panggilan video' : 'Panggilan suara';
+    switch (status) {
+      case 'ended':
+        return '$label · $formattedDuration';
+      case 'missed':
+        return '$label tak terjawab';
+      case 'rejected':
+        return '$label ditolak';
+      default:
+        return label;
+    }
+  }
+
+  factory CallLogPreviewModel.fromJson(Map<String, dynamic> json) {
+    final rawType = (json['call_type'] ?? 'audio')
+        .toString()
+        .trim()
+        .toLowerCase();
+    return CallLogPreviewModel(
+      id: _parseInt(json['id']),
+      callType: rawType == 'video' ? 'video' : 'audio',
+      status: (json['status'] ?? 'ended').toString().trim().toLowerCase(),
+      callerId: _parseInt(json['caller_id']),
+      calleeId: _parseInt(json['callee_id']),
+      durationSec: _parseInt(json['duration_sec']),
+      startedAt: json['started_at']?.toString(),
+      endedAt: json['ended_at']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'call_type': callType,
+    'status': status,
+    'caller_id': callerId,
+    'callee_id': calleeId,
+    'duration_sec': durationSec,
+    'started_at': startedAt,
+    'ended_at': endedAt,
+  };
+}
+
 class ChatMessageModel {
   static const String typeText = 'text';
   static const String typeSharedPost = 'shared_post';
   static const String typeSharedReel = 'shared_reel';
+  static const String typeCallLog = 'call_log';
   static const String deletedPlaceholder = 'Pesan ini telah dihapus';
   static const String sharedPostFallbackPreview = 'Membagikan postingan';
   static const String sharedReelFallbackPreview = 'Membagikan reel';
+  static const String callLogFallbackPreview = 'Panggilan';
 
   final int id;
   final int conversationId;
@@ -318,6 +399,8 @@ class ChatMessageModel {
   final SharedPostPreviewModel? sharedPost;
   final int? sharedReelId;
   final SharedReelPreviewModel? sharedReel;
+  final int? callLogId;
+  final CallLogPreviewModel? callLog;
   final String message;
   final bool isEdited;
   final String? editedAt;
@@ -336,6 +419,8 @@ class ChatMessageModel {
     this.sharedPost,
     this.sharedReelId,
     this.sharedReel,
+    this.callLogId,
+    this.callLog,
     required this.message,
     this.isEdited = false,
     this.editedAt,
@@ -346,6 +431,7 @@ class ChatMessageModel {
 
   bool get isSharedPost => messageType == typeSharedPost;
   bool get isSharedReel => messageType == typeSharedReel;
+  bool get isCallLog => messageType == typeCallLog;
 
   /// Teks preview yang aman untuk daftar percakapan.
   String get conversationPreviewText {
@@ -359,6 +445,13 @@ class ChatMessageModel {
     if (isSharedReel) {
       final note = message.trim();
       return note.isNotEmpty ? note : sharedReelFallbackPreview;
+    }
+    if (isCallLog) {
+      if (callLog != null) {
+        return callLog!.summaryText;
+      }
+      final note = message.trim();
+      return note.isNotEmpty ? note : callLogFallbackPreview;
     }
     return message;
   }
@@ -395,6 +488,14 @@ class ChatMessageModel {
         ? null
         : _parseNullableInt(json['shared_reel_id']) ?? parsedSharedReel?.id;
 
+    final rawCallLog = json['call_log'];
+    final parsedCallLog = !isDeleted && rawCallLog is Map
+        ? CallLogPreviewModel.fromJson(Map<String, dynamic>.from(rawCallLog))
+        : null;
+    final parsedCallLogId = isDeleted
+        ? null
+        : _parseNullableInt(json['call_log_id']) ?? parsedCallLog?.id;
+
     return ChatMessageModel(
       id: _parseInt(json['id'] ?? json['message_id']),
       conversationId: _parseInt(json['conversation_id']),
@@ -408,6 +509,8 @@ class ChatMessageModel {
       sharedPost: parsedSharedPost,
       sharedReelId: parsedSharedReelId,
       sharedReel: parsedSharedReel,
+      callLogId: parsedCallLogId,
+      callLog: parsedCallLog,
       message: isDeleted ? '' : (json['message']?.toString() ?? ''),
       isEdited: isDeleted ? false : _parseBool(json['is_edited']),
       editedAt: isDeleted ? null : json['edited_at']?.toString(),
@@ -432,6 +535,9 @@ class ChatMessageModel {
     int? sharedReelId,
     bool clearSharedReel = false,
     SharedReelPreviewModel? sharedReel,
+    int? callLogId,
+    bool clearCallLog = false,
+    CallLogPreviewModel? callLog,
     String? message,
     bool? isEdited,
     String? editedAt,
@@ -460,6 +566,8 @@ class ChatMessageModel {
           ? null
           : (sharedReelId ?? this.sharedReelId),
       sharedReel: clearSharedReel ? null : (sharedReel ?? this.sharedReel),
+      callLogId: clearCallLog ? null : (callLogId ?? this.callLogId),
+      callLog: clearCallLog ? null : (callLog ?? this.callLog),
       message: message ?? this.message,
       isEdited: isEdited ?? this.isEdited,
       editedAt: clearEditedAt ? null : (editedAt ?? this.editedAt),
@@ -480,6 +588,8 @@ class ChatMessageModel {
     'shared_post': sharedPost?.toJson(),
     'shared_reel_id': sharedReelId,
     'shared_reel': sharedReel?.toJson(),
+    'call_log_id': callLogId,
+    'call_log': callLog?.toJson(),
     'message': message,
     'is_edited': isEdited,
     'edited_at': editedAt,

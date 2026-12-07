@@ -9,14 +9,10 @@ import 'package:ziesocial/viewmodel/comment_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
 import 'package:ziesocial/viewmodel/post_viewmodel.dart';
-import 'package:ziesocial/viewmodel/profile_viewmodel.dart';
-import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 import 'package:ziesocial/viewmodel/story_viewmodel.dart';
 import 'package:ziesocial/views/create_story_view.dart';
-import 'package:ziesocial/views/login_view.dart';
 import 'package:ziesocial/views/notifications_view.dart';
 import 'package:ziesocial/views/profile_view.dart';
-import 'package:ziesocial/views/saved_posts_view.dart';
 import 'package:ziesocial/views/search_view.dart';
 import 'package:ziesocial/views/story_viewer_view.dart';
 import 'package:ziesocial/widget/post_card.dart';
@@ -156,23 +152,6 @@ class _HomeViewState extends State<HomeView> {
     super.dispose();
   }
 
-  Future<void> _logout(BuildContext context) async {
-    final navigator = Navigator.of(context);
-    final notificationVm = context.read<NotificationViewModel>();
-    final reelVm = context.read<ReelViewModel>();
-    context.read<ProfileViewModel>().clearAll();
-    context.read<ChatViewModel>().clear();
-    await context.read<LoginViewModel>().logout(
-      notificationViewModel: notificationVm,
-      reelViewModel: reelVm,
-    );
-    if (!mounted) return;
-    navigator.pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const LoginView()),
-      (route) => false,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -201,9 +180,7 @@ class _HomeViewState extends State<HomeView> {
           child: CustomScrollView(
             controller: _scrollController,
             slivers: [
-              SliverToBoxAdapter(
-                child: _HomeHeader(onLogout: () => _logout(context)),
-              ),
+              const SliverToBoxAdapter(child: _HomeHeader()),
               const SliverToBoxAdapter(child: StoriesSection()),
               Consumer<PostViewModel>(
                 builder: (context, viewModel, child) {
@@ -299,15 +276,18 @@ class _HomeViewState extends State<HomeView> {
 }
 
 class _HomeHeader extends StatelessWidget {
-  final VoidCallback onLogout;
-
-  const _HomeHeader({required this.onLogout});
+  const _HomeHeader();
 
   @override
   Widget build(BuildContext context) {
+    final loggedInUser = context.watch<LoginViewModel>().user;
+    final avatarUrl = (loggedInUser != null && loggedInUser.avatar.isNotEmpty)
+        ? StoryItemModel.resolveStoryUrl(loggedInUser.avatar)
+        : '';
+
     return Container(
-      height: 54,
-      padding: const EdgeInsets.symmetric(horizontal: 16),
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(bottom: BorderSide(color: Color(0xFFEDEEF2))),
@@ -315,29 +295,42 @@ class _HomeHeader extends StatelessWidget {
       child: Stack(
         alignment: Alignment.center,
         children: [
-          const Text(
-            'ZieSocial',
-            style: TextStyle(
-              color: _primaryColor,
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.7,
+          const Center(
+            child: Text(
+              'ZieSocial',
+              style: TextStyle(
+                color: _primaryColor,
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.7,
+              ),
             ),
           ),
           Align(
             alignment: Alignment.centerLeft,
-            child: GestureDetector(
-              onTap: () {
+            child: IconButton(
+              tooltip: 'Profil saya',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+              onPressed: () {
                 Navigator.push(
                   context,
                   MaterialPageRoute(builder: (_) => const ProfileView()),
                 );
               },
-              child: const CircleAvatar(
+              icon: CircleAvatar(
                 radius: 16,
-                backgroundImage: NetworkImage(
-                  'https://i.pravatar.cc/100?img=12',
-                ),
+                backgroundColor: const Color(0xFFEEF0F5),
+                backgroundImage: avatarUrl.isNotEmpty
+                    ? NetworkImage(avatarUrl)
+                    : null,
+                child: avatarUrl.isEmpty
+                    ? const Icon(
+                        Icons.person_rounded,
+                        color: _primaryColor,
+                        size: 20,
+                      )
+                    : null,
               ),
             ),
           ),
@@ -350,8 +343,8 @@ class _HomeHeader extends StatelessWidget {
                   tooltip: 'Cari pengguna',
                   padding: EdgeInsets.zero,
                   constraints: const BoxConstraints(
-                    minWidth: 36,
-                    minHeight: 36,
+                    minWidth: 44,
+                    minHeight: 44,
                   ),
                   onPressed: () {
                     Navigator.push(
@@ -374,8 +367,8 @@ class _HomeHeader extends StatelessWidget {
                       tooltip: 'Notifikasi',
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
-                        minWidth: 36,
-                        minHeight: 36,
+                        minWidth: 44,
+                        minHeight: 44,
                       ),
                       onPressed: () {
                         Navigator.push(
@@ -431,76 +424,6 @@ class _HomeHeader extends StatelessWidget {
                       ),
                     );
                   },
-                ),
-                PopupMenuButton<String>(
-                  tooltip: 'Menu akun',
-                  icon: const Icon(
-                    Icons.more_vert_rounded,
-                    color: _primaryColor,
-                    size: 23,
-                  ),
-                  onSelected: (value) {
-                    if (value == 'logout') onLogout();
-                    if (value == 'profile') {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (_) => const ProfileView()),
-                      );
-                    }
-                    if (value == 'saved') {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const SavedPostsView(),
-                        ),
-                      );
-                    }
-                  },
-                  itemBuilder: (_) => const [
-                    PopupMenuItem(
-                      value: 'profile',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.person_outline_rounded,
-                            size: 20,
-                            color: _primaryColor,
-                          ),
-                          SizedBox(width: 10),
-                          Text('Profil Saya'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuItem(
-                      value: 'saved',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.bookmark_outline_rounded,
-                            size: 20,
-                            color: _primaryColor,
-                          ),
-                          SizedBox(width: 10),
-                          Text('Postingan Tersimpan'),
-                        ],
-                      ),
-                    ),
-                    PopupMenuDivider(),
-                    PopupMenuItem(
-                      value: 'logout',
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.logout_rounded,
-                            size: 20,
-                            color: Colors.redAccent,
-                          ),
-                          SizedBox(width: 10),
-                          Text('Logout'),
-                        ],
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ),
