@@ -4,10 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
-
-const Color _primaryColor = Color(0xFF4F46E5);
-const Color _pageColor = Color(0xFFF8F9FC);
 
 class CreateReelView extends StatefulWidget {
   const CreateReelView({super.key});
@@ -138,6 +136,7 @@ class _CreateReelViewState extends State<CreateReelView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Consumer<ReelViewModel>(
       builder: (context, vm, _) {
         final isUploading = vm.isUploading;
@@ -145,23 +144,23 @@ class _CreateReelViewState extends State<CreateReelView> {
         return PopScope(
           canPop: !isUploading,
           child: Scaffold(
-            backgroundColor: _pageColor,
+            backgroundColor: colors.pageBackground,
             appBar: AppBar(
-              backgroundColor: Colors.white,
-              surfaceTintColor: Colors.white,
+              backgroundColor: colors.surface,
+              surfaceTintColor: colors.surface,
               elevation: 0.5,
               leading: IconButton(
                 onPressed: isUploading ? null : () => Navigator.pop(context),
-                icon: const Icon(
+                icon: Icon(
                   Icons.arrow_back_ios_new_rounded,
-                  color: Color(0xFF1F2937),
+                  color: colors.textPrimary,
                   size: 20,
                 ),
               ),
-              title: const Text(
+              title: Text(
                 'Buat Reel',
                 style: TextStyle(
-                  color: Color(0xFF111827),
+                  color: colors.textPrimary,
                   fontWeight: FontWeight.w700,
                   fontSize: 18,
                 ),
@@ -182,7 +181,7 @@ class _CreateReelViewState extends State<CreateReelView> {
                         decoration: BoxDecoration(
                           color: const Color(0xFF0F172A),
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                          border: Border.all(color: colors.border),
                         ),
                         child:
                             _previewController != null &&
@@ -282,10 +281,8 @@ class _CreateReelViewState extends State<CreateReelView> {
                                   ? null
                                   : () => _pickVideo(ImageSource.gallery),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: _primaryColor,
-                                side: const BorderSide(
-                                  color: Color(0xFFC7D2FE),
-                                ),
+                                foregroundColor: colors.accent,
+                                side: BorderSide(color: colors.border),
                                 minimumSize: const Size.fromHeight(44),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -302,10 +299,8 @@ class _CreateReelViewState extends State<CreateReelView> {
                                   ? null
                                   : () => _pickVideo(ImageSource.camera),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: _primaryColor,
-                                side: const BorderSide(
-                                  color: Color(0xFFC7D2FE),
-                                ),
+                                foregroundColor: colors.accent,
+                                side: BorderSide(color: colors.border),
                                 minimumSize: const Size.fromHeight(44),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -326,27 +321,29 @@ class _CreateReelViewState extends State<CreateReelView> {
                         minLines: 2,
                         maxLines: 4,
                         maxLength: ReelViewModel.maxCaptionLength,
+                        style: TextStyle(
+                          color: colors.textPrimary,
+                          fontSize: 14,
+                        ),
                         decoration: InputDecoration(
                           labelText: 'Caption (opsional)',
+                          labelStyle: TextStyle(color: colors.textSecondary),
                           hintText: 'Ceritakan video Anda...',
+                          hintStyle: TextStyle(color: colors.textSecondary),
                           filled: true,
-                          fillColor: Colors.white,
+                          fillColor: colors.surfaceSecondary,
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE5E7EB),
-                            ),
+                            borderSide: BorderSide(color: colors.border),
                           ),
                           enabledBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: Color(0xFFE5E7EB),
-                            ),
+                            borderSide: BorderSide(color: colors.border),
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(12),
-                            borderSide: const BorderSide(
-                              color: _primaryColor,
+                            borderSide: BorderSide(
+                              color: colors.accent,
                               width: 1.5,
                             ),
                           ),
@@ -358,14 +355,18 @@ class _CreateReelViewState extends State<CreateReelView> {
                         Container(
                           padding: const EdgeInsets.all(10),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFFEF2F2),
+                            color: colors.isDark
+                                ? colors.danger.withValues(alpha: 0.14)
+                                : const Color(0xFFFEF2F2),
                             borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFFECACA)),
+                            border: Border.all(color: colors.dangerBorder),
                           ),
                           child: Text(
                             _localError!,
-                            style: const TextStyle(
-                              color: Color(0xFFB91C1C),
+                            style: TextStyle(
+                              color: colors.isDark
+                                  ? colors.danger
+                                  : const Color(0xFFB91C1C),
                               fontSize: 12.5,
                             ),
                           ),
@@ -382,8 +383,8 @@ class _CreateReelViewState extends State<CreateReelView> {
                                 ? vm.uploadProgress
                                 : null,
                             minHeight: 6,
-                            backgroundColor: const Color(0xFFE2E8F0),
-                            color: _primaryColor,
+                            backgroundColor: colors.border,
+                            color: colors.accent,
                           ),
                         ),
                         const SizedBox(height: 6),
@@ -392,10 +393,10 @@ class _CreateReelViewState extends State<CreateReelView> {
                               ? 'Memproses video di server...'
                               : 'Mengunggah... ${(vm.uploadProgress * 100).round()}%',
                           textAlign: TextAlign.center,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF475569),
+                            color: colors.textSecondary,
                           ),
                         ),
                       ],
@@ -403,7 +404,7 @@ class _CreateReelViewState extends State<CreateReelView> {
                       const SizedBox(height: 16),
                       ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: _primaryColor,
+                          backgroundColor: colors.accentButton,
                           foregroundColor: Colors.white,
                           minimumSize: const Size.fromHeight(48),
                           shape: RoundedRectangleBorder(

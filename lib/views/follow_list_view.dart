@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/model/user_profile_model.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/viewmodel/profile_viewmodel.dart';
 import 'package:ziesocial/views/profile_view.dart';
-
-const _primaryColor = Color(0xFF4F46E5);
-const _pageColor = Color(0xFFF8F9FC);
 
 class FollowListView extends StatefulWidget {
   /// ID profil yang follower/following-nya ingin ditampilkan.
@@ -49,23 +47,24 @@ class _FollowListViewState extends State<FollowListView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Scaffold(
-      backgroundColor: _pageColor,
+      backgroundColor: colors.pageBackground,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colors.surface,
         elevation: 0.5,
         leading: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F2937),
+            color: colors.textPrimary,
             size: 20,
           ),
           onPressed: () => Navigator.pop(context),
         ),
         title: Text(
           widget.title,
-          style: const TextStyle(
-            color: Color(0xFF1F2937),
+          style: TextStyle(
+            color: colors.textPrimary,
             fontSize: 18,
             fontWeight: FontWeight.w700,
           ),
@@ -74,8 +73,8 @@ class _FollowListViewState extends State<FollowListView> {
       body: Consumer<ProfileViewModel>(
         builder: (context, vm, _) {
           if (vm.isLoadingFollowList) {
-            return const Center(
-              child: CircularProgressIndicator(color: _primaryColor),
+            return Center(
+              child: CircularProgressIndicator(color: colors.accent),
             );
           }
 
@@ -95,15 +94,15 @@ class _FollowListViewState extends State<FollowListView> {
                     Text(
                       vm.followListError!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF6B7280),
+                        color: colors.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 16),
                     ElevatedButton.icon(
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _primaryColor,
+                        backgroundColor: colors.accentButton,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -129,7 +128,7 @@ class _FollowListViewState extends State<FollowListView> {
                     Container(
                       padding: const EdgeInsets.all(18),
                       decoration: BoxDecoration(
-                        color: _primaryColor.withValues(alpha: 0.08),
+                        color: colors.accent.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
@@ -137,7 +136,7 @@ class _FollowListViewState extends State<FollowListView> {
                             ? Icons.people_outline_rounded
                             : Icons.person_add_alt_1_outlined,
                         size: 46,
-                        color: _primaryColor,
+                        color: colors.accent,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -145,10 +144,10 @@ class _FollowListViewState extends State<FollowListView> {
                       widget.type == 'followers'
                           ? 'Belum ada pengikut'
                           : 'Belum mengikuti siapapun',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w600,
-                        color: Color(0xFF1F2937),
+                        color: colors.textPrimary,
                       ),
                     ),
                   ],
@@ -158,13 +157,17 @@ class _FollowListViewState extends State<FollowListView> {
           }
 
           return RefreshIndicator(
-            color: _primaryColor,
+            color: colors.accent,
             onRefresh: _load,
             child: ListView.separated(
               padding: const EdgeInsets.symmetric(vertical: 12),
               itemCount: vm.followList.length,
-              separatorBuilder: (_, _) =>
-                  const Divider(height: 1, indent: 72, endIndent: 16),
+              separatorBuilder: (_, _) => Divider(
+                height: 1,
+                indent: 72,
+                endIndent: 16,
+                color: colors.dividerSubtle,
+              ),
               itemBuilder: (context, index) {
                 final user = vm.followList[index];
                 return _UserListTile(user: user);
@@ -198,6 +201,7 @@ class _UserListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final currentUserId =
         int.tryParse(context.read<LoginViewModel>().user?.id ?? '') ?? 0;
     final isSelf = currentUserId == user.id;
@@ -215,26 +219,26 @@ class _UserListTile extends StatelessWidget {
       },
       leading: CircleAvatar(
         radius: 24,
-        backgroundColor: const Color(0xFFE9EDF5),
+        backgroundColor: colors.avatarBg,
         backgroundImage: user.avatarUrl.isNotEmpty
             ? NetworkImage(user.avatarUrl)
             : null,
         child: user.avatarUrl.isEmpty
-            ? const Icon(Icons.person, color: Color(0xFF9CA3AF))
+            ? Icon(Icons.person, color: colors.textSecondary)
             : null,
       ),
       title: Text(
         user.username,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 14,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF1F2937),
+          color: colors.textPrimary,
         ),
       ),
       subtitle: user.name.isNotEmpty
           ? Text(
               user.name,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
+              style: TextStyle(fontSize: 12, color: colors.textSecondary),
             )
           : null,
       trailing: isSelf
@@ -254,12 +258,14 @@ class _UserListTile extends StatelessWidget {
                       vertical: 7,
                     ),
                     decoration: BoxDecoration(
-                      color: isFollowing ? Colors.white : _primaryColor,
+                      color: isFollowing
+                          ? colors.surfaceSecondary
+                          : colors.accentButton,
                       borderRadius: BorderRadius.circular(8),
                       border: Border.all(
                         color: isFollowing
-                            ? const Color(0xFFD1D5DB)
-                            : _primaryColor,
+                            ? colors.border
+                            : colors.accentButton,
                       ),
                     ),
                     child: Text(
@@ -267,9 +273,7 @@ class _UserListTile extends StatelessWidget {
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: isFollowing
-                            ? const Color(0xFF374151)
-                            : Colors.white,
+                        color: isFollowing ? colors.textPrimary : Colors.white,
                       ),
                     ),
                   ),

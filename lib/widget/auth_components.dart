@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:ziesocial/core/app_theme.dart';
 
 class ZieAuthColors {
   ZieAuthColors._();
@@ -83,10 +84,11 @@ class _AuthTextFieldState extends State<AuthTextField> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
     final borderColor = hasError
-        ? ZieAuthColors.error
-        : (_isFocused ? ZieAuthColors.primary : ZieAuthColors.border);
+        ? colors.danger
+        : (_isFocused ? colors.accent : colors.border);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -94,10 +96,10 @@ class _AuthTextFieldState extends State<AuthTextField> {
       children: [
         Text(
           widget.label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 14,
             fontWeight: FontWeight.w500,
-            color: ZieAuthColors.textPrimary,
+            color: colors.textPrimary,
             height: 1.3,
           ),
         ),
@@ -107,9 +109,7 @@ class _AuthTextFieldState extends State<AuthTextField> {
           curve: Curves.easeOut,
           constraints: const BoxConstraints(minHeight: 54),
           decoration: BoxDecoration(
-            color: widget.enabled
-                ? ZieAuthColors.surface
-                : ZieAuthColors.surfaceSecondary,
+            color: widget.enabled ? colors.surface : colors.surfaceSecondary,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
               color: borderColor,
@@ -126,26 +126,24 @@ class _AuthTextFieldState extends State<AuthTextField> {
             textInputAction: widget.textInputAction,
             onChanged: widget.onChanged,
             onSubmitted: widget.onSubmitted,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w400,
-              color: ZieAuthColors.textPrimary,
+              color: colors.textPrimary,
             ),
             decoration: InputDecoration(
               hintText: widget.hintText,
-              hintStyle: const TextStyle(
+              hintStyle: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
-                color: ZieAuthColors.textMuted,
+                color: colors.textSecondary.withValues(alpha: 0.75),
               ),
               prefixIcon: Icon(
                 widget.prefixIcon,
                 size: 20,
                 color: hasError
-                    ? ZieAuthColors.error
-                    : (_isFocused
-                          ? ZieAuthColors.primary
-                          : ZieAuthColors.textSecondary),
+                    ? colors.danger
+                    : (_isFocused ? colors.accent : colors.textSecondary),
               ),
               suffixIcon: widget.isPassword
                   ? IconButton(
@@ -164,11 +162,13 @@ class _AuthTextFieldState extends State<AuthTextField> {
                             ? Icons.visibility_off_outlined
                             : Icons.visibility_outlined,
                         size: 20,
-                        color: ZieAuthColors.textSecondary,
+                        color: colors.textSecondary,
                       ),
                     )
                   : null,
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
               isDense: true,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 16,
@@ -181,18 +181,14 @@ class _AuthTextFieldState extends State<AuthTextField> {
           const SizedBox(height: 6),
           Row(
             children: [
-              const Icon(
-                Icons.error_outline_rounded,
-                size: 14,
-                color: ZieAuthColors.error,
-              ),
+              Icon(Icons.error_outline_rounded, size: 14, color: colors.danger),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   widget.errorText!,
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12,
-                    color: ZieAuthColors.error,
+                    color: colors.danger,
                     fontWeight: FontWeight.w400,
                   ),
                 ),
@@ -219,6 +215,7 @@ class AuthPrimaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return SizedBox(
       width: double.infinity,
       height: 52,
@@ -226,9 +223,9 @@ class AuthPrimaryButton extends StatelessWidget {
         onPressed: isLoading ? null : onPressed,
         style:
             ElevatedButton.styleFrom(
-              backgroundColor: ZieAuthColors.primary,
+              backgroundColor: colors.accentButton,
               foregroundColor: Colors.white,
-              disabledBackgroundColor: ZieAuthColors.primary.withValues(
+              disabledBackgroundColor: colors.accentButton.withValues(
                 alpha: 0.65,
               ),
               disabledForegroundColor: Colors.white,
@@ -281,27 +278,28 @@ class AuthGoogleButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return SizedBox(
       width: double.infinity,
       height: 52,
       child: OutlinedButton(
         onPressed: isLoading ? null : onPressed,
         style: OutlinedButton.styleFrom(
-          backgroundColor: ZieAuthColors.surface,
-          foregroundColor: ZieAuthColors.textPrimary,
-          side: const BorderSide(color: ZieAuthColors.border, width: 1),
+          backgroundColor: colors.surface,
+          foregroundColor: colors.textPrimary,
+          side: BorderSide(color: colors.border, width: 1),
           elevation: 0,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
         ),
         child: isLoading
-            ? const SizedBox(
+            ? SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2.2,
-                  color: ZieAuthColors.primary,
+                  color: colors.accent,
                 ),
               )
             : Row(
@@ -319,10 +317,10 @@ class AuthGoogleButton extends StatelessWidget {
                       label,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
-                        color: ZieAuthColors.textPrimary,
+                        color: colors.textPrimary,
                       ),
                     ),
                   ),
@@ -340,25 +338,22 @@ class AuthDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Row(
       children: [
-        const Expanded(
-          child: Divider(color: ZieAuthColors.border, thickness: 1, height: 1),
-        ),
+        Expanded(child: Divider(color: colors.border, thickness: 1, height: 1)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Text(
             text,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w400,
-              color: ZieAuthColors.textSecondary,
+              color: colors.textSecondary,
             ),
           ),
         ),
-        const Expanded(
-          child: Divider(color: ZieAuthColors.border, thickness: 1, height: 1),
-        ),
+        Expanded(child: Divider(color: colors.border, thickness: 1, height: 1)),
       ],
     );
   }

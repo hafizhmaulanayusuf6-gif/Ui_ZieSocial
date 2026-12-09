@@ -35,16 +35,23 @@ class ApiConstants {
 
   // Users
   static String get userProfile => '$baseUrl/users/profile.php';
+  static String get updateProfile => '$baseUrl/users/update_profile.php';
+  static String get userLiked => '$baseUrl/users/liked.php';
   static String get followUser => '$baseUrl/users/follow.php';
   static String get unfollowUser => '$baseUrl/users/unfollow.php';
   static String get followList => '$baseUrl/users/follow_list.php';
   static String get searchUsers => '$baseUrl/users/search.php';
+
+  // Reposts & Explore
+  static String get repostToggle => '$baseUrl/reposts/toggle.php';
+  static String get exploreFeed => '$baseUrl/explore/feed.php';
 
   // Chat / Direct Message Endpoints
   static String get chatConversations => '$baseUrl/chat/conversations.php';
   static String get chatGetOrCreate => '$baseUrl/chat/get_or_create.php';
   static String get chatMessages => '$baseUrl/chat/messages.php';
   static String get chatSend => '$baseUrl/chat/send.php';
+  static String get chatSendMedia => '$baseUrl/chat/send_media.php';
   static String get chatEdit => '$baseUrl/chat/edit.php';
   static String get chatDelete => '$baseUrl/chat/delete.php';
   static String get chatAuthChannel => '$baseUrl/chat/auth_channel.php';

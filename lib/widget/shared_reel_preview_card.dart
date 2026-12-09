@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/model/chat_model.dart';
+import 'package:ziesocial/widget/motion_widgets.dart';
 
 class SharedReelPreviewCard extends StatelessWidget {
   final SharedReelPreviewModel? sharedReel;
@@ -26,11 +28,12 @@ class SharedReelPreviewCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final reel = sharedReel;
     final canOpen = reel != null && reel.canOpen;
 
     if (!canOpen) {
-      return _buildUnavailableCard();
+      return _buildUnavailableCard(colors);
     }
 
     final displayHandle = reel.username.isNotEmpty
@@ -42,17 +45,17 @@ class SharedReelPreviewCard extends StatelessWidget {
 
     final cardBg = isMe
         ? Colors.white.withValues(alpha: 0.14)
-        : const Color(0xFFF4F5F9);
+        : colors.peerInnerBg;
     final borderColor = isMe
         ? Colors.white.withValues(alpha: 0.24)
-        : const Color(0xFFE5E7EB);
-    final primaryTextColor = isMe ? Colors.white : const Color(0xFF1F2937);
+        : colors.border;
+    final primaryTextColor = isMe ? Colors.white : colors.textPrimary;
     final secondaryTextColor = isMe
         ? Colors.white.withValues(alpha: 0.85)
-        : const Color(0xFF4B5563);
+        : colors.textSecondary;
     final footerColor = isMe
         ? Colors.white.withValues(alpha: 0.92)
-        : accentColor;
+        : colors.accent;
     final durationLabel = _formatDuration(reel.durationSec);
 
     return Material(
@@ -80,7 +83,7 @@ class SharedReelPreviewCard extends StatelessWidget {
                       radius: 12,
                       backgroundColor: isMe
                           ? Colors.white.withValues(alpha: 0.25)
-                          : const Color(0xFFE2E8F0),
+                          : colors.avatarBg,
                       backgroundImage: reel.avatarUrl.isNotEmpty
                           ? NetworkImage(reel.avatarUrl)
                           : null,
@@ -90,7 +93,7 @@ class SharedReelPreviewCard extends StatelessWidget {
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w700,
-                                color: isMe ? Colors.white : accentColor,
+                                color: isMe ? Colors.white : colors.accent,
                               ),
                             )
                           : null,
@@ -136,6 +139,7 @@ class SharedReelPreviewCard extends StatelessWidget {
                       Image.network(
                         reel.thumbnailUrl,
                         fit: BoxFit.cover,
+                        frameBuilder: smoothImageFrameBuilder,
                         errorBuilder: (_, _, _) =>
                             const ColoredBox(color: Color(0xFF1F2937)),
                       )
@@ -267,16 +271,16 @@ class SharedReelPreviewCard extends StatelessWidget {
     );
   }
 
-  Widget _buildUnavailableCard() {
+  Widget _buildUnavailableCard(AppColorPalette colors) {
     final bgColor = isMe
         ? Colors.white.withValues(alpha: 0.12)
-        : const Color(0xFFF3F4F6);
+        : colors.peerInnerBg;
     final borderColor = isMe
         ? Colors.white.withValues(alpha: 0.22)
-        : const Color(0xFFE5E7EB);
+        : colors.border;
     final contentColor = isMe
         ? Colors.white.withValues(alpha: 0.8)
-        : const Color(0xFF6B7280);
+        : colors.textSecondary;
 
     return Container(
       width: double.infinity,

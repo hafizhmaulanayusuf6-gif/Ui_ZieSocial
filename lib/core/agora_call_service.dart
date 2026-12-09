@@ -7,10 +7,15 @@ class AgoraCallService {
   RtcEngine? _engine;
   RtcEngineEventHandler? _eventHandler;
   Future<void>? _releaseInFlight;
+  int _initGeneration = 0;
 
   VoidCallback? onJoinSuccess;
   void Function(int remoteUid)? onRemoteUserJoined;
-  void Function(int remoteUid)? onRemoteUserOffline;
+  void Function(int remoteUid, UserOfflineReasonType reason)?
+  onRemoteUserOffline;
+  void Function(int remoteUid, bool isMuted)? onRemoteVideoStateChanged;
+  void Function(ConnectionStateType state, ConnectionChangedReasonType reason)?
+  onConnectionStateChanged;
   VoidCallback? onTokenPrivilegeWillExpire;
   void Function(String message)? onError;
 
@@ -30,27 +35,42 @@ class AgoraCallService {
     }
 
     await leaveAndRelease();
+    RtcEngine? rtcEngine;
+    RtcEngineEventHandler? handler;
+    final myGen = ++_initGeneration;
 
-    final rtcEngine = createAgoraRtcEngine();
+    rtcEngine = createAgoraRtcEngine();
     _engine = rtcEngine;
 
     try {
-      debugPrint('[Call] Agora initialize (isVideo=$isVideo, channel=$cleanChannel)');
+      debugPrint(
+        '[Call] Agora initialize (isVideo=$isVideo, channel=$cleanChannel)',
+      );
       await rtcEngine.initialize(
         RtcEngineContext(
           appId: cleanAppId,
           channelProfile: ChannelProfileType.channelProfileCommunication,
         ),
       );
+      if (myGen != _initGeneration) {
+        if (identical(_engine, rtcEngine)) {
+          await leaveAndRelease();
+        } else {
+          await _disposeEngineSafely(rtcEngine, handler);
+        }
+        return;
+      }
 
-      final handler = RtcEngineEventHandler(
+      handler = RtcEngineEventHandler(
         onJoinChannelSuccess: (RtcConnection connection, int elapsed) {
+          if (myGen != _initGeneration) return;
           debugPrint(
             '[Call] Agora onJoinChannelSuccess channel=${connection.channelId}, uid=${connection.localUid}',
           );
           onJoinSuccess?.call();
         },
         onUserJoined: (RtcConnection connection, int remoteUid, int elapsed) {
+          if (myGen != _initGeneration) return;
           debugPrint('[Call] Agora onUserJoined remoteUid=$remoteUid');
           onRemoteUserJoined?.call(remoteUid);
         },
@@ -60,12 +80,40 @@ class AgoraCallService {
               int remoteUid,
               UserOfflineReasonType reason,
             ) {
-              onRemoteUserOffline?.call(remoteUid);
+              if (myGen != _initGeneration) return;
+              onRemoteUserOffline?.call(remoteUid, reason);
+            },
+        onRemoteVideoStateChanged:
+            (
+              RtcConnection connection,
+              int remoteUid,
+              RemoteVideoState state,
+              RemoteVideoStateReason reason,
+              int elapsed,
+            ) {
+              if (myGen != _initGeneration) return;
+              if (state == RemoteVideoState.remoteVideoStateStopped) {
+                onRemoteVideoStateChanged?.call(remoteUid, true);
+              } else if (state == RemoteVideoState.remoteVideoStateDecoding ||
+                  state == RemoteVideoState.remoteVideoStateStarting) {
+                onRemoteVideoStateChanged?.call(remoteUid, false);
+              }
+            },
+        onConnectionStateChanged:
+            (
+              RtcConnection connection,
+              ConnectionStateType state,
+              ConnectionChangedReasonType reason,
+            ) {
+              if (myGen != _initGeneration) return;
+              onConnectionStateChanged?.call(state, reason);
             },
         onTokenPrivilegeWillExpire: (RtcConnection connection, String token) {
+          if (myGen != _initGeneration) return;
           onTokenPrivilegeWillExpire?.call();
         },
         onError: (ErrorCodeType err, String msg) {
+          if (myGen != _initGeneration) return;
           final detail = msg.trim().isNotEmpty ? msg.trim() : err.name;
           debugPrint('Agora RTC error (${err.name}): $detail');
           onError?.call('Koneksi panggilan bermasalah ($detail).');
@@ -75,17 +123,35 @@ class AgoraCallService {
       _eventHandler = handler;
       rtcEngine.registerEventHandler(handler);
 
-      await rtcEngine.setClientRole(role: ClientRoleType.clientRoleBroadcaster);
       await rtcEngine.enableAudio();
+      await rtcEngine.setAudioProfile(
+        profile: AudioProfileType.audioProfileSpeechStandard,
+        scenario: AudioScenarioType.audioScenarioDefault,
+      );
 
       if (isVideo) {
         await rtcEngine.enableVideo();
-        await rtcEngine.startPreview();
+        await rtcEngine.setVideoEncoderConfiguration(
+          const VideoEncoderConfiguration(
+            dimensions: VideoDimensions(width: 640, height: 480),
+            frameRate: 24,
+          ),
+        );
+        unawaited(rtcEngine.startPreview());
       } else {
         await rtcEngine.disableVideo();
       }
 
       await rtcEngine.setDefaultAudioRouteToSpeakerphone(isVideo);
+
+      if (myGen != _initGeneration) {
+        if (identical(_engine, rtcEngine)) {
+          await leaveAndRelease();
+        } else {
+          await _disposeEngineSafely(rtcEngine, handler);
+        }
+        return;
+      }
 
       await rtcEngine.joinChannel(
         token: token,
@@ -103,7 +169,11 @@ class AgoraCallService {
       debugPrint('[Call] Agora joinChannel dipanggil.');
     } catch (e) {
       debugPrint('[Call] Agora initializeAndJoin error: $e');
-      await leaveAndRelease();
+      if (identical(_engine, rtcEngine)) {
+        await leaveAndRelease();
+      } else {
+        await _disposeEngineSafely(rtcEngine, handler);
+      }
       rethrow;
     }
   }
@@ -140,6 +210,7 @@ class AgoraCallService {
   }
 
   Future<void> leaveAndRelease() {
+    _initGeneration++;
     final inFlight = _releaseInFlight;
     if (inFlight != null) {
       return inFlight;
@@ -164,6 +235,13 @@ class AgoraCallService {
       return;
     }
 
+    await _disposeEngineSafely(rtcEngine, handler);
+  }
+
+  Future<void> _disposeEngineSafely(
+    RtcEngine rtcEngine,
+    RtcEngineEventHandler? handler,
+  ) async {
     try {
       if (handler != null) {
         rtcEngine.unregisterEventHandler(handler);

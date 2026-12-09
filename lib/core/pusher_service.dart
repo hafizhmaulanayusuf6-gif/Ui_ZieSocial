@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -12,6 +13,8 @@ class PusherService {
 
   final PusherChannelsFlutter _pusher = PusherChannelsFlutter.getInstance();
   bool _isInitialized = false;
+  bool _isConnected = false;
+  Future<void>? _initFuture;
   int? _currentUserId;
   String? _authToken;
 
@@ -75,20 +78,31 @@ class PusherService {
   int? get currentUserId => _currentUserId;
   String? get authToken => _authToken;
   bool get isInitialized => _isInitialized;
+  bool get isConnected => _isConnected;
 
   void setAuthToken(String? token) {
     final trimmed = token?.trim();
     _authToken = (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
   }
 
-  Future<void> init({required int currentUserId, String? authToken}) async {
+  Future<void> init({required int currentUserId, String? authToken}) {
     _currentUserId = currentUserId;
     if (authToken != null) {
       setAuthToken(authToken);
     }
 
-    if (_isInitialized) return;
+    if (_isInitialized) return Future.value();
+    final pending = _initFuture;
+    if (pending != null) return pending;
 
+    final future = _performInit().whenComplete(() {
+      _initFuture = null;
+    });
+    _initFuture = future;
+    return future;
+  }
+
+  Future<void> _performInit() async {
     try {
       await _pusher.init(
         apiKey: ApiConstants.pusherAppKey,
@@ -106,9 +120,10 @@ class PusherService {
         },
         onConnectionStateChange: (currentState, previousState) {
           debugPrint('Pusher State: $previousState -> $currentState');
+          _isConnected = currentState.toUpperCase() == 'CONNECTED';
           onConnectionStateChanged?.call(currentState, previousState);
-          if (currentState.toUpperCase() == 'CONNECTED') {
-            _resubscribeAll();
+          if (_isConnected) {
+            unawaited(_resubscribeAll());
           }
         },
       );
@@ -407,19 +422,26 @@ class PusherService {
     }
   }
 
-  Future<void> subscribeToFeed() async {
+  Future<void> _subscribeIfNeeded(String channelName) async {
     try {
-      if (!_subscribedChannels.contains('posts')) {
-        await _pusher.subscribe(channelName: 'posts');
-        _subscribedChannels.add('posts');
-      }
-      if (!_subscribedChannels.contains('stories')) {
-        await _pusher.subscribe(channelName: 'stories');
-        _subscribedChannels.add('stories');
-      }
+      if (_pusher.getChannel(channelName) != null) return;
+      await _pusher.subscribe(channelName: channelName);
     } catch (e) {
-      debugPrint('Pusher subscribe to feed warning: $e');
+      debugPrint('Pusher subscribe warning for $channelName: $e');
     }
+  }
+
+  Future<void> subscribeToFeed() async {
+    _subscribedChannels.add('posts');
+    _subscribedChannels.add('stories');
+
+    if (_initFuture != null) {
+      await _initFuture;
+    }
+    if (!_isInitialized || !_isConnected) return;
+
+    await _subscribeIfNeeded('posts');
+    await _subscribeIfNeeded('stories');
   }
 
   Future<void> unsubscribeFromFeed() async {
@@ -447,20 +469,17 @@ class PusherService {
     final privateChannel = 'private-chat.$conversationId';
     final presenceChannel = 'presence-chat.$conversationId';
 
-    try {
-      if (!_subscribedChannels.contains(privateChannel)) {
-        await _pusher.subscribe(channelName: privateChannel);
-        _subscribedChannels.add(privateChannel);
-      }
-      if (!_subscribedChannels.contains(presenceChannel)) {
-        await _pusher.subscribe(channelName: presenceChannel);
-        _subscribedChannels.add(presenceChannel);
-      }
-    } catch (e) {
-      debugPrint(
-        'Pusher subscribe warning for conversation $conversationId: $e',
-      );
+    // Catat lebih dulu agar _resubscribeAll() saat CONNECTED pasti mendaftarkannya.
+    _subscribedChannels.add(privateChannel);
+    _subscribedChannels.add(presenceChannel);
+
+    if (_initFuture != null) {
+      await _initFuture;
     }
+    if (!_isInitialized || !_isConnected) return;
+
+    await _subscribeIfNeeded(privateChannel);
+    await _subscribeIfNeeded(presenceChannel);
   }
 
   Future<void> subscribeToConversations(List<int> conversationIds) async {
@@ -516,6 +535,8 @@ class PusherService {
     try {
       await _pusher.disconnect();
       _isInitialized = false;
+      _isConnected = false;
+      _initFuture = null;
       _currentUserId = null;
       _authToken = null;
       _subscribedChannels.clear();

@@ -384,10 +384,14 @@ class ChatMessageModel {
   static const String typeSharedPost = 'shared_post';
   static const String typeSharedReel = 'shared_reel';
   static const String typeCallLog = 'call_log';
+  static const String typeImage = 'image';
+  static const String typeAudio = 'audio';
   static const String deletedPlaceholder = 'Pesan ini telah dihapus';
   static const String sharedPostFallbackPreview = 'Membagikan postingan';
   static const String sharedReelFallbackPreview = 'Membagikan reel';
   static const String callLogFallbackPreview = 'Panggilan';
+  static const String imageFallbackPreview = 'Mengirim foto';
+  static const String audioFallbackPreview = 'Mengirim pesan suara';
 
   final int id;
   final int conversationId;
@@ -401,6 +405,8 @@ class ChatMessageModel {
   final SharedReelPreviewModel? sharedReel;
   final int? callLogId;
   final CallLogPreviewModel? callLog;
+  final String? mediaUrl;
+  final int? mediaDurationSec;
   final String message;
   final bool isEdited;
   final String? editedAt;
@@ -421,6 +427,8 @@ class ChatMessageModel {
     this.sharedReel,
     this.callLogId,
     this.callLog,
+    this.mediaUrl,
+    this.mediaDurationSec,
     required this.message,
     this.isEdited = false,
     this.editedAt,
@@ -432,6 +440,21 @@ class ChatMessageModel {
   bool get isSharedPost => messageType == typeSharedPost;
   bool get isSharedReel => messageType == typeSharedReel;
   bool get isCallLog => messageType == typeCallLog;
+  bool get isImage => messageType == typeImage;
+  bool get isAudio => messageType == typeAudio;
+
+  String get formattedMediaDuration {
+    final safe = (mediaDurationSec ?? 0) < 0 ? 0 : (mediaDurationSec ?? 0);
+    final hours = safe ~/ 3600;
+    final minutes = (safe % 3600) ~/ 60;
+    final seconds = safe % 60;
+    final mm = minutes.toString().padLeft(2, '0');
+    final ss = seconds.toString().padLeft(2, '0');
+    if (hours > 0) {
+      return '$hours:$mm:$ss';
+    }
+    return '$mm:$ss';
+  }
 
   /// Teks preview yang aman untuk daftar percakapan.
   String get conversationPreviewText {
@@ -445,6 +468,13 @@ class ChatMessageModel {
     if (isSharedReel) {
       final note = message.trim();
       return note.isNotEmpty ? note : sharedReelFallbackPreview;
+    }
+    if (isImage) {
+      final note = message.trim();
+      return note.isNotEmpty ? note : imageFallbackPreview;
+    }
+    if (isAudio) {
+      return audioFallbackPreview;
     }
     if (isCallLog) {
       if (callLog != null) {
@@ -496,6 +526,14 @@ class ChatMessageModel {
         ? null
         : _parseNullableInt(json['call_log_id']) ?? parsedCallLog?.id;
 
+    final rawMediaUrl = (json['media_url'] ?? '').toString().trim();
+    final resolvedMediaUrl = (!isDeleted && rawMediaUrl.isNotEmpty)
+        ? PostModel.resolveImageUrl(rawMediaUrl)
+        : null;
+    final parsedMediaDuration = isDeleted
+        ? null
+        : _parseNullableInt(json['media_duration_sec']);
+
     return ChatMessageModel(
       id: _parseInt(json['id'] ?? json['message_id']),
       conversationId: _parseInt(json['conversation_id']),
@@ -511,6 +549,8 @@ class ChatMessageModel {
       sharedReel: parsedSharedReel,
       callLogId: parsedCallLogId,
       callLog: parsedCallLog,
+      mediaUrl: resolvedMediaUrl,
+      mediaDurationSec: parsedMediaDuration,
       message: isDeleted ? '' : (json['message']?.toString() ?? ''),
       isEdited: isDeleted ? false : _parseBool(json['is_edited']),
       editedAt: isDeleted ? null : json['edited_at']?.toString(),
@@ -538,6 +578,9 @@ class ChatMessageModel {
     int? callLogId,
     bool clearCallLog = false,
     CallLogPreviewModel? callLog,
+    String? mediaUrl,
+    int? mediaDurationSec,
+    bool clearMedia = false,
     String? message,
     bool? isEdited,
     String? editedAt,
@@ -568,6 +611,10 @@ class ChatMessageModel {
       sharedReel: clearSharedReel ? null : (sharedReel ?? this.sharedReel),
       callLogId: clearCallLog ? null : (callLogId ?? this.callLogId),
       callLog: clearCallLog ? null : (callLog ?? this.callLog),
+      mediaUrl: clearMedia ? null : (mediaUrl ?? this.mediaUrl),
+      mediaDurationSec: clearMedia
+          ? null
+          : (mediaDurationSec ?? this.mediaDurationSec),
       message: message ?? this.message,
       isEdited: isEdited ?? this.isEdited,
       editedAt: clearEditedAt ? null : (editedAt ?? this.editedAt),
@@ -590,6 +637,8 @@ class ChatMessageModel {
     'shared_reel': sharedReel?.toJson(),
     'call_log_id': callLogId,
     'call_log': callLog?.toJson(),
+    'media_url': mediaUrl,
+    'media_duration_sec': mediaDurationSec,
     'message': message,
     'is_edited': isEdited,
     'edited_at': editedAt,

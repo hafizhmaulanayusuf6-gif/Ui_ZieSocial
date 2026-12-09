@@ -2,17 +2,24 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:video_player/video_player.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/model/chat_model.dart';
 import 'package:ziesocial/model/reel_model.dart';
+import 'package:ziesocial/viewmodel/call_viewmodel.dart';
+import 'package:ziesocial/viewmodel/explore_viewmodel.dart';
+import 'package:ziesocial/viewmodel/liked_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
+import 'package:ziesocial/viewmodel/profile_viewmodel.dart';
 import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 import 'package:ziesocial/viewmodel/search_viewmodel.dart';
 import 'package:ziesocial/views/chat_detail_view.dart';
 import 'package:ziesocial/views/create_reel_view.dart';
 import 'package:ziesocial/views/profile_view.dart';
+import 'package:ziesocial/widget/motion_widgets.dart';
 import 'package:ziesocial/widget/share_post_bottom_sheet.dart';
 
 const Color _primaryColor = Color(0xFF4F46E5);
@@ -39,13 +46,19 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
   final Map<int, String> _controllerErrors = {};
   final Set<int> _initializingIds = {};
   final Set<int> _expandedCaptions = {};
+  final List<_DoubleTapHeart> _doubleTapHearts = [];
 
   int _currentIndex = 0;
+  int _heartSeed = 0;
+  Offset? _lastDoubleTapPosition;
   bool _isRouteActive = true;
   bool _isAppResumed = true;
   bool _isMuted = false;
   bool _isManuallyPaused = false;
   bool _showPlayPauseIndicator = false;
+  bool _hasActiveCall = false;
+  CallViewModel? _callViewModel;
+  ReelModel? _singleModeOverride;
 
   Timer? _viewRecordTimer;
   Timer? _indicatorTimer;
@@ -55,7 +68,8 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
       widget.isActiveTab &&
       _isRouteActive &&
       _isAppResumed &&
-      !_isManuallyPaused;
+      !_isManuallyPaused &&
+      !_hasActiveCall;
 
   @override
   void initState() {
@@ -63,8 +77,23 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final callVm = context.read<CallViewModel>();
+      _callViewModel = callVm;
+      _hasActiveCall = callVm.hasActiveCall;
+      callVm.addListener(_onCallStateChanged);
       _initializeData();
     });
+  }
+
+  void _onCallStateChanged() {
+    final hasCall = _callViewModel?.hasActiveCall ?? false;
+    if (hasCall == _hasActiveCall) return;
+    _hasActiveCall = hasCall;
+    if (hasCall) {
+      _pauseAllControllers();
+    } else if (mounted) {
+      _syncPlaybackForCurrent();
+    }
   }
 
   Future<void> _initializeData() async {
@@ -124,6 +153,7 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _callViewModel?.removeListener(_onCallStateChanged);
     _viewRecordTimer?.cancel();
     _indicatorTimer?.cancel();
     _pageController.dispose();
@@ -136,7 +166,7 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
 
   List<ReelModel> _visibleReels(ReelViewModel vm) {
     if (_isSingleMode) {
-      final target = widget.initialReel!;
+      final target = _singleModeOverride ?? widget.initialReel!;
       for (final item in vm.reels) {
         if (item.id == target.id) return [item];
       }
@@ -502,6 +532,91 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
     });
   }
 
+  Future<void> _toggleLike(ReelModel reel, ReelViewModel vm) async {
+    HapticFeedback.lightImpact();
+    final result = await vm.toggleLike(reel.id, fallbackReel: reel);
+    if (!mounted) return;
+
+    if (result != null) {
+      final isLiked = result['is_liked'] == true;
+      final likesCount = (result['like_count'] as int?) ?? reel.likesCount;
+      final updatedReel = reel.copyWith(
+        isLiked: isLiked,
+        likesCount: likesCount,
+      );
+
+      if (_isSingleMode) {
+        setState(() => _singleModeOverride = updatedReel);
+      }
+
+      try {
+        context.read<LikedViewModel>().syncReelLike(
+          reelId: reel.id,
+          isLiked: isLiked,
+          reel: updatedReel,
+        );
+      } catch (_) {}
+
+      try {
+        context.read<ExploreViewModel>().syncReel(updatedReel);
+      } catch (_) {}
+    } else if ((vm.errorMessage ?? '').isNotEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(vm.errorMessage!)));
+    }
+  }
+
+  Future<void> _toggleRepost(ReelModel reel, ReelViewModel vm) async {
+    HapticFeedback.lightImpact();
+    final currentUserId =
+        int.tryParse(context.read<LoginViewModel>().user?.id ?? '') ?? 0;
+
+    final result = await vm.toggleRepost(reel.id, fallbackReel: reel);
+    if (!mounted) return;
+
+    if (result != null) {
+      final isReposted = result['is_reposted'] == true;
+      final repostsCount =
+          (result['repost_count'] as int?) ?? reel.repostsCount;
+      final updatedReel = reel.copyWith(
+        isReposted: isReposted,
+        repostsCount: repostsCount,
+      );
+
+      if (_isSingleMode) {
+        setState(() => _singleModeOverride = updatedReel);
+      }
+
+      try {
+        context.read<ProfileViewModel>().syncReelRepost(
+          reelId: reel.id,
+          isReposted: isReposted,
+          repostsCount: repostsCount,
+          reel: updatedReel,
+          currentUserId: currentUserId,
+        );
+      } catch (_) {}
+
+      try {
+        context.read<ExploreViewModel>().syncReelRepost(
+          reelId: reel.id,
+          isReposted: isReposted,
+          repostsCount: repostsCount,
+        );
+        context.read<LikedViewModel>().syncReelRepost(
+          reelId: reel.id,
+          isReposted: isReposted,
+          repostsCount: repostsCount,
+        );
+      } catch (_) {}
+    } else if ((vm.errorMessage ?? '').isNotEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(vm.errorMessage!)));
+    }
+  }
+
   Future<void> _confirmDeleteReel(ReelModel reel) async {
     bool isDeleting = false;
     await _runWhilePaused(() async {
@@ -660,7 +775,7 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
                                   if (mounted) _syncControllersWindow();
                                 });
                           },
-                          child: const Text('Coba Lagi'),
+                          child: const Text('Muat Ulang'),
                         ),
                       ],
                     ),
@@ -698,7 +813,7 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
                         ),
                         const SizedBox(height: 6),
                         const Text(
-                          'Bagikan video pendek vertikal pertama Anda untuk tampil di sini.',
+                          'Bagikan video pendek pertama Anda untuk tampil di sini.',
                           textAlign: TextAlign.center,
                           style: TextStyle(color: Colors.white70, fontSize: 13),
                         ),
@@ -856,6 +971,21 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
     );
   }
 
+  void _handleDoubleTap(ReelModel reel, ReelViewModel vm) {
+    HapticFeedback.mediumImpact();
+    if (!reel.isLiked) {
+      _toggleLike(reel, vm);
+    }
+    final size = MediaQuery.sizeOf(context);
+    final pos =
+        _lastDoubleTapPosition ?? Offset(size.width / 2, size.height * 0.46);
+    setState(() {
+      _doubleTapHearts.add(
+        _DoubleTapHeart(id: ++_heartSeed, reelId: reel.id, position: pos),
+      );
+    });
+  }
+
   Widget _buildReelPage({
     required ReelModel reel,
     required int currentUserId,
@@ -873,6 +1003,10 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _togglePlayPause,
+      onDoubleTapDown: (details) {
+        _lastDoubleTapPosition = details.localPosition;
+      },
+      onDoubleTap: () => _handleDoubleTap(reel, vm),
       child: Stack(
         fit: StackFit.expand,
         children: [
@@ -1032,22 +1166,36 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
                       : Colors.white,
                   iconSize: 28,
                   label: '${reel.likesCount}',
-                  onTap: () => vm.toggleLike(reel.id),
+                  useSpringBounce: true,
+                  isActive: reel.isLiked,
+                  onTap: () => _toggleLike(reel, vm),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 _ReelActionButton(
                   icon: Icons.mode_comment_outlined,
                   iconSize: 26,
                   label: '${reel.commentsCount}',
                   onTap: () => _openCommentsSheet(reel),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
+                _ReelActionButton(
+                  icon: Icons.repeat_rounded,
+                  iconColor: reel.isReposted
+                      ? const Color(0xFF10B981)
+                      : Colors.white,
+                  iconSize: 26,
+                  label: '${reel.repostsCount}',
+                  useSpringBounce: true,
+                  isActive: reel.isReposted,
+                  onTap: () => _toggleRepost(reel, vm),
+                ),
+                const SizedBox(height: 12),
                 _ReelActionButton(
                   icon: Icons.send_outlined,
                   iconSize: 26,
                   onTap: () => _openShareSheet(reel),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 _ReelActionButton(
                   icon: _isMuted
                       ? Icons.volume_off_rounded
@@ -1056,7 +1204,7 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
                   onTap: _toggleMute,
                 ),
                 if (isOwner) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   _ReelActionButton(
                     icon: Icons.more_horiz_rounded,
                     iconSize: 24,
@@ -1131,15 +1279,22 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
                         }
                       });
                     },
-                    child: Text(
-                      reel.caption.trim(),
-                      maxLines: isExpanded ? 6 : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 13,
-                        height: 1.35,
-                        shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+                    child: AnimatedSize(
+                      duration: const Duration(milliseconds: 200),
+                      curve: Curves.easeOutCubic,
+                      alignment: Alignment.topLeft,
+                      child: Text(
+                        reel.caption.trim(),
+                        maxLines: isExpanded ? 6 : 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          height: 1.35,
+                          shadows: [
+                            Shadow(color: Colors.black54, blurRadius: 6),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -1188,7 +1343,138 @@ class _ReelsViewState extends State<ReelsView> with WidgetsBindingObserver {
                 ),
               ),
             ),
+          // Animasi hati double-tap tepat di koordinat jari
+          for (final heart in _doubleTapHearts)
+            if (heart.reelId == reel.id)
+              _FloatingHeartBurst(
+                key: ValueKey('double_heart_${heart.id}'),
+                position: heart.position,
+                onComplete: () {
+                  if (!mounted) return;
+                  setState(() {
+                    _doubleTapHearts.removeWhere((h) => h.id == heart.id);
+                  });
+                },
+              ),
         ],
+      ),
+    );
+  }
+}
+
+class _DoubleTapHeart {
+  final int id;
+  final int reelId;
+  final Offset position;
+
+  const _DoubleTapHeart({
+    required this.id,
+    required this.reelId,
+    required this.position,
+  });
+}
+
+class _FloatingHeartBurst extends StatefulWidget {
+  final Offset position;
+  final VoidCallback onComplete;
+
+  const _FloatingHeartBurst({
+    super.key,
+    required this.position,
+    required this.onComplete,
+  });
+
+  @override
+  State<_FloatingHeartBurst> createState() => _FloatingHeartBurstState();
+}
+
+class _FloatingHeartBurstState extends State<_FloatingHeartBurst>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  late final Animation<double> _scale;
+  late final Animation<double> _opacity;
+  late final Animation<double> _liftY;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    _scale = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.35,
+          end: 1.25,
+        ).chain(CurveTween(curve: Curves.easeOutBack)),
+        weight: 42,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 1.25,
+          end: 0.96,
+        ).chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 28,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(
+          begin: 0.96,
+          end: 1.08,
+        ).chain(CurveTween(curve: Curves.easeIn)),
+        weight: 30,
+      ),
+    ]).animate(_controller);
+    _opacity = TweenSequence<double>([
+      TweenSequenceItem(tween: Tween<double>(begin: 0.0, end: 1.0), weight: 18),
+      TweenSequenceItem(tween: ConstantTween<double>(1.0), weight: 44),
+      TweenSequenceItem(tween: Tween<double>(begin: 1.0, end: 0.0), weight: 38),
+    ]).animate(_controller);
+    _liftY = Tween<double>(
+      begin: 0.0,
+      end: -28.0,
+    ).chain(CurveTween(curve: Curves.easeOut)).animate(_controller);
+
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        widget.onComplete();
+      }
+    });
+    _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: widget.position.dx - 44,
+      top: widget.position.dy - 44,
+      child: IgnorePointer(
+        child: RepaintBoundary(
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (context, child) {
+              return Transform.translate(
+                offset: Offset(0, _liftY.value),
+                child: Opacity(
+                  opacity: _opacity.value,
+                  child: Transform.scale(scale: _scale.value, child: child),
+                ),
+              );
+            },
+            child: const Icon(
+              Icons.favorite_rounded,
+              size: 88,
+              color: Color(0xFFFF3B5C),
+              shadows: [Shadow(color: Colors.black45, blurRadius: 16)],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1200,6 +1486,8 @@ class _ReelActionButton extends StatelessWidget {
   final double iconSize;
   final String? label;
   final VoidCallback onTap;
+  final bool useSpringBounce;
+  final bool isActive;
 
   const _ReelActionButton({
     required this.icon,
@@ -1207,10 +1495,19 @@ class _ReelActionButton extends StatelessWidget {
     this.iconSize = 27,
     this.label,
     required this.onTap,
+    this.useSpringBounce = false,
+    this.isActive = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final iconWidget = Icon(
+      icon,
+      color: iconColor,
+      size: iconSize,
+      shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
+    );
+
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
@@ -1220,12 +1517,9 @@ class _ReelActionButton extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              icon,
-              color: iconColor,
-              size: iconSize,
-              shadows: const [Shadow(color: Colors.black54, blurRadius: 8)],
-            ),
+            useSpringBounce
+                ? SpringBounceIcon(isActive: isActive, child: iconWidget)
+                : iconWidget,
             if (label != null && label!.isNotEmpty) ...[
               const SizedBox(height: 3),
               Text(
@@ -1296,6 +1590,7 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final currentUserId =
         int.tryParse(context.watch<LoginViewModel>().user?.id ?? '') ?? 0;
@@ -1307,9 +1602,9 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
         constraints: BoxConstraints(
           maxHeight: MediaQuery.of(context).size.height * 0.72,
         ),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: SafeArea(
           top: false,
@@ -1321,7 +1616,7 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                 width: 38,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: const Color(0xFFD1D5DB),
+                  color: colors.handleBar,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -1329,24 +1624,28 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                 padding: const EdgeInsets.fromLTRB(16, 10, 8, 6),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
                         'Komentar',
                         style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1F2937),
+                          color: colors.textPrimary,
                         ),
                       ),
                     ),
                     IconButton(
                       onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.close_rounded, size: 20),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 20,
+                        color: colors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: Color(0xFFEDEEF2)),
+              Divider(height: 1, color: colors.dividerSubtle),
               Expanded(
                 child: Consumer<ReelViewModel>(
                   builder: (context, vm, _) {
@@ -1354,19 +1653,19 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                     final isLoading = vm.isLoadingCommentsFor(widget.reel.id);
 
                     if (isLoading && comments.isEmpty) {
-                      return const Center(
-                        child: CircularProgressIndicator(color: _primaryColor),
+                      return Center(
+                        child: CircularProgressIndicator(color: colors.accent),
                       );
                     }
 
                     if (comments.isEmpty) {
-                      return const Center(
+                      return Center(
                         child: Padding(
-                          padding: EdgeInsets.all(24),
+                          padding: const EdgeInsets.all(24),
                           child: Text(
                             'Belum ada komentar. Jadilah yang pertama berkomentar.',
                             textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFF64748B)),
+                            style: TextStyle(color: colors.textSecondary),
                           ),
                         ),
                       );
@@ -1375,8 +1674,11 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                     return ListView.separated(
                       padding: const EdgeInsets.symmetric(vertical: 8),
                       itemCount: comments.length,
-                      separatorBuilder: (_, _) =>
-                          const Divider(height: 1, indent: 64),
+                      separatorBuilder: (_, _) => Divider(
+                        height: 1,
+                        indent: 64,
+                        color: colors.dividerSubtle,
+                      ),
                       itemBuilder: (context, index) {
                         final item = comments[index];
                         final canDelete =
@@ -1387,7 +1689,7 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                         return ListTile(
                           leading: CircleAvatar(
                             radius: 18,
-                            backgroundColor: const Color(0xFFE2E8F0),
+                            backgroundColor: colors.avatarBg,
                             backgroundImage: item.avatarUrl.isNotEmpty
                                 ? NetworkImage(item.avatarUrl)
                                 : null,
@@ -1396,8 +1698,8 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                                     item.displayName.isNotEmpty
                                         ? item.displayName[0].toUpperCase()
                                         : '?',
-                                    style: const TextStyle(
-                                      color: _primaryColor,
+                                    style: TextStyle(
+                                      color: colors.accent,
                                       fontWeight: FontWeight.w700,
                                     ),
                                   )
@@ -1405,19 +1707,19 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                           ),
                           title: Text(
                             '@${item.username}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF1F2937),
+                              color: colors.textPrimary,
                             ),
                           ),
                           subtitle: Padding(
                             padding: const EdgeInsets.only(top: 2),
                             child: Text(
                               item.text,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 13.5,
-                                color: Color(0xFF334155),
+                                color: colors.textBody,
                               ),
                             ),
                           ),
@@ -1445,9 +1747,9 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                   horizontal: 12,
                   vertical: 8,
                 ),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(top: BorderSide(color: Color(0xFFEDEEF2))),
+                decoration: BoxDecoration(
+                  color: colors.surface,
+                  border: Border(top: BorderSide(color: colors.dividerSubtle)),
                 ),
                 child: Row(
                   children: [
@@ -1455,7 +1757,7 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F2F6),
+                          color: colors.surfaceSecondary,
                           borderRadius: BorderRadius.circular(24),
                         ),
                         child: TextField(
@@ -1463,10 +1765,17 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                           maxLength: ReelViewModel.maxCommentLength,
                           minLines: 1,
                           maxLines: 3,
-                          decoration: const InputDecoration(
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 14,
+                          ),
+                          decoration: InputDecoration(
                             hintText: 'Tulis komentar...',
+                            hintStyle: TextStyle(color: colors.textSecondary),
                             counterText: '',
                             border: InputBorder.none,
+                            enabledBorder: InputBorder.none,
+                            focusedBorder: InputBorder.none,
                           ),
                         ),
                       ),
@@ -1474,7 +1783,7 @@ class _ReelCommentsBottomSheetState extends State<_ReelCommentsBottomSheet> {
                     const SizedBox(width: 8),
                     IconButton(
                       style: IconButton.styleFrom(
-                        backgroundColor: _primaryColor,
+                        backgroundColor: colors.accentButton,
                         foregroundColor: Colors.white,
                       ),
                       onPressed: _isSubmitting ? null : _submitComment,

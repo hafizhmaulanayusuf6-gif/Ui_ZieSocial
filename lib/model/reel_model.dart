@@ -34,7 +34,9 @@ class ReelModel {
   final int viewsCount;
   final int likesCount;
   final int commentsCount;
+  final int repostsCount;
   final bool isLiked;
+  final bool isReposted;
   final String createdAt;
 
   const ReelModel({
@@ -51,7 +53,9 @@ class ReelModel {
     this.viewsCount = 0,
     this.likesCount = 0,
     this.commentsCount = 0,
+    this.repostsCount = 0,
     this.isLiked = false,
+    this.isReposted = false,
     required this.createdAt,
   });
 
@@ -93,24 +97,31 @@ class ReelModel {
       viewsCount: _parseInt(json['views_count']),
       likesCount: _parseInt(json['like_count'] ?? json['likes_count']),
       commentsCount: _parseInt(json['comment_count'] ?? json['comments_count']),
+      repostsCount: _parseInt(json['repost_count'] ?? json['reposts_count']),
       isLiked: _parseBool(json['is_liked']),
+      isReposted: _parseBool(json['is_reposted']),
       createdAt: (json['created_at'] ?? '').toString(),
     );
   }
 
   ReelModel copyWith({
+    String? username,
+    String? name,
+    String? avatarUrl,
     String? caption,
     int? viewsCount,
     int? likesCount,
     int? commentsCount,
+    int? repostsCount,
     bool? isLiked,
+    bool? isReposted,
   }) {
     return ReelModel(
       id: id,
       userId: userId,
-      username: username,
-      name: name,
-      avatarUrl: avatarUrl,
+      username: username ?? this.username,
+      name: name ?? this.name,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       videoUrl: videoUrl,
       streamUrl: streamUrl,
       thumbnailUrl: thumbnailUrl,
@@ -119,7 +130,9 @@ class ReelModel {
       viewsCount: viewsCount ?? this.viewsCount,
       likesCount: likesCount ?? this.likesCount,
       commentsCount: commentsCount ?? this.commentsCount,
+      repostsCount: repostsCount ?? this.repostsCount,
       isLiked: isLiked ?? this.isLiked,
+      isReposted: isReposted ?? this.isReposted,
       createdAt: createdAt,
     );
   }

@@ -9,10 +9,12 @@ class PostModel {
   final String caption;
   final int likesCount;
   final int commentsCount;
+  final int repostsCount;
   final String createdAt;
   final String location;
   final bool isLiked;
   final bool isSaved;
+  final bool isReposted;
 
   const PostModel({
     required this.id,
@@ -23,10 +25,12 @@ class PostModel {
     required this.caption,
     required this.likesCount,
     required this.commentsCount,
+    this.repostsCount = 0,
     required this.createdAt,
     required this.location,
     this.isLiked = false,
     this.isSaved = false,
+    this.isReposted = false,
   });
 
   factory PostModel.fromJson(Map<String, dynamic> json) {
@@ -46,6 +50,11 @@ class PostModel {
       caption: (json['caption'] ?? '').toString(),
       likesCount: int.tryParse('${json['like_count'] ?? 0}') ?? 0,
       commentsCount: int.tryParse('${json['comment_count'] ?? 0}') ?? 0,
+      repostsCount:
+          int.tryParse(
+            '${json['repost_count'] ?? json['reposts_count'] ?? 0}',
+          ) ??
+          0,
       createdAt: (json['create_date'] ?? json['created_at'] ?? '').toString(),
       location: (json['location'] ?? '').toString(),
       isLiked:
@@ -56,29 +65,39 @@ class PostModel {
           json['is_saved'] == true ||
           json['is_saved'] == 1 ||
           json['is_saved'] == '1',
+      isReposted:
+          json['is_reposted'] == true ||
+          json['is_reposted'] == 1 ||
+          json['is_reposted'] == '1',
     );
   }
 
   PostModel copyWith({
+    String? username,
+    String? avatarUrl,
     String? caption,
     int? likesCount,
     int? commentsCount,
+    int? repostsCount,
     bool? isLiked,
     bool? isSaved,
+    bool? isReposted,
   }) {
     return PostModel(
       id: id,
       userId: userId,
-      username: username,
-      avatarUrl: avatarUrl,
+      username: username ?? this.username,
+      avatarUrl: avatarUrl ?? this.avatarUrl,
       imageUrl: imageUrl,
       caption: caption ?? this.caption,
       likesCount: likesCount ?? this.likesCount,
       commentsCount: commentsCount ?? this.commentsCount,
+      repostsCount: repostsCount ?? this.repostsCount,
       createdAt: createdAt,
       location: location,
       isLiked: isLiked ?? this.isLiked,
       isSaved: isSaved ?? this.isSaved,
+      isReposted: isReposted ?? this.isReposted,
     );
   }
 

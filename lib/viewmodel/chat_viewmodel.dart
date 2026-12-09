@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/network.dart';
@@ -10,6 +11,7 @@ class ChatViewModel extends ChangeNotifier {
   static const String deleteForMe = 'me';
   static const String deleteForEveryone = 'everyone';
   static const int maxMessageLength = 2000;
+  static const int maxMediaBytes = 5 * 1024 * 1024;
 
   final ApiClient _apiClient;
   final PusherService _pusherService = PusherService();
@@ -25,6 +27,8 @@ class ChatViewModel extends ChangeNotifier {
   String? _messagesError;
 
   bool _isSending = false;
+  bool _isUploadingMedia = false;
+  double _mediaUploadProgress = 0.0;
   bool _isMutatingMessage = false;
   bool _isSharingPost = false;
   int? _activeConversationId;
@@ -51,6 +55,8 @@ class ChatViewModel extends ChangeNotifier {
   bool get isLoadingMessages => _isLoadingMessages;
   String? get messagesError => _messagesError;
   bool get isSending => _isSending;
+  bool get isUploadingMedia => _isUploadingMedia;
+  double get mediaUploadProgress => _mediaUploadProgress;
   bool get isMutatingMessage => _isMutatingMessage;
   bool get isSharingPost => _isSharingPost;
   int? get activeConversationId => _activeConversationId;
@@ -494,6 +500,114 @@ class ChatViewModel extends ChangeNotifier {
       return false;
     } finally {
       _isSending = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> sendMediaMessage({
+    required int conversationId,
+    required int senderId,
+    required String filePath,
+    required String mediaType,
+    int? mediaDurationSec,
+    String caption = '',
+    int? replyToMessageId,
+  }) async {
+    if (_isUploadingMedia || _isSending) return false;
+    if (conversationId < 1 || senderId < 1) {
+      _messagesError = 'Data percakapan atau pengguna tidak valid.';
+      notifyListeners();
+      return false;
+    }
+
+    final normalizedType = mediaType.trim().toLowerCase();
+    if (normalizedType != 'image' && normalizedType != 'audio') {
+      _messagesError = 'Tipe media tidak didukung.';
+      notifyListeners();
+      return false;
+    }
+
+    final cleanPath = filePath.trim();
+    if (cleanPath.isEmpty) {
+      _messagesError = 'File media tidak ditemukan.';
+      notifyListeners();
+      return false;
+    }
+
+    final mediaFile = File(cleanPath);
+    if (!await mediaFile.exists()) {
+      _messagesError = 'File media tidak ditemukan di perangkat.';
+      notifyListeners();
+      return false;
+    }
+
+    final fileSize = await mediaFile.length();
+    if (fileSize < 1 || fileSize > maxMediaBytes) {
+      _messagesError = 'Ukuran file media maksimal 5 MB.';
+      notifyListeners();
+      return false;
+    }
+
+    final cleanCaption = caption.trim();
+    if (cleanCaption.runes.length > maxMessageLength) {
+      _messagesError =
+          'Pesan terlalu panjang (maksimal $maxMessageLength karakter).';
+      notifyListeners();
+      return false;
+    }
+
+    stopTypingImmediately(conversationId: conversationId, userId: senderId);
+
+    _isUploadingMedia = true;
+    _mediaUploadProgress = 0.0;
+    _messagesError = null;
+    notifyListeners();
+
+    try {
+      final fields = <String, String>{
+        'conversation_id': conversationId.toString(),
+        'media_type': normalizedType,
+        if (cleanCaption.isNotEmpty) 'message': cleanCaption,
+        if (replyToMessageId != null && replyToMessageId > 0)
+          'reply_to_message_id': replyToMessageId.toString(),
+        if (normalizedType == 'audio' &&
+            mediaDurationSec != null &&
+            mediaDurationSec > 0)
+          'media_duration_sec': mediaDurationSec.clamp(1, 300).toString(),
+      };
+
+      final res = await _apiClient.upload(
+        ApiConstants.chatSendMedia,
+        filePath: cleanPath,
+        fieldName: 'media',
+        fields: fields,
+        onSendProgress: (progress) {
+          _mediaUploadProgress = progress;
+          notifyListeners();
+        },
+      );
+
+      if (res['data'] is Map) {
+        final sent = ChatMessageModel.fromJson(
+          Map<String, dynamic>.from(res['data'] as Map),
+        );
+        if (_activeConversationId == conversationId) {
+          _appendMessageIfNotExists(sent);
+        }
+        _updateConversationLastMessage(
+          conversationId: conversationId,
+          lastMessage: getConversationPreviewText(sent),
+          lastMessageTime: sent.createdAt,
+        );
+        return true;
+      }
+      return false;
+    } catch (e) {
+      _messagesError = e.toString().replaceFirst('Exception: ', '');
+      return false;
+    } finally {
+      _isUploadingMedia = false;
+      _mediaUploadProgress = 0.0;
       notifyListeners();
     }
   }
@@ -973,6 +1087,7 @@ class ChatViewModel extends ChangeNotifier {
           clearSharedPost: true,
           clearSharedReel: true,
           clearCallLog: true,
+          clearMedia: true,
         );
         changed = true;
       }
@@ -1078,6 +1193,8 @@ class ChatViewModel extends ChangeNotifier {
     _conversationsError = null;
     _messagesError = null;
     _isSending = false;
+    _isUploadingMedia = false;
+    _mediaUploadProgress = 0.0;
     _isMutatingMessage = false;
     _isSharingPost = false;
     _activeConversationId = null;

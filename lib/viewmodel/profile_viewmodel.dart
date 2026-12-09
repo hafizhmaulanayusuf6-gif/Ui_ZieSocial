@@ -1,6 +1,11 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/network.dart';
+import 'package:ziesocial/model/post_model.dart';
+import 'package:ziesocial/model/reel_model.dart';
+import 'package:ziesocial/model/user_model.dart';
 import 'package:ziesocial/model/user_profile_model.dart';
 
 class ProfileViewModel extends ChangeNotifier {
@@ -38,6 +43,19 @@ class ProfileViewModel extends ChangeNotifier {
   // ─── State tombol follow (mencegah double-tap) ───────────────────────
   bool _isTogglingFollow = false;
   bool get isTogglingFollow => _isTogglingFollow;
+
+  // ─── State edit profil ───────────────────────────────────────────────
+  bool _isUpdatingProfile = false;
+  String? _updateError;
+  bool get isUpdatingProfile => _isUpdatingProfile;
+  String? get updateError => _updateError;
+
+  void clearUpdateError() {
+    if (_updateError != null) {
+      _updateError = null;
+      notifyListeners();
+    }
+  }
 
   // ─────────────────────────────────────────────────────────────────────
   /// Ambil profil pengguna beserta postingannya.
@@ -108,6 +126,144 @@ class ProfileViewModel extends ChangeNotifier {
       }
       notifyListeners();
     }
+  }
+
+  Future<UserModel?> updateProfile({
+    required String name,
+    required String username,
+    String bio = '',
+    String? avatarFilePath,
+    bool removeAvatar = false,
+  }) async {
+    if (_isUpdatingProfile) return null;
+
+    final cleanName = name.trim();
+    if (cleanName.isEmpty || cleanName.runes.length > 100) {
+      _updateError = 'Nama wajib diisi (1 hingga 100 karakter).';
+      notifyListeners();
+      return null;
+    }
+
+    final cleanUsername = username.trim().toLowerCase();
+    if (!RegExp(r'^[a-z0-9._]{3,50}$').hasMatch(cleanUsername)) {
+      _updateError =
+          'Username harus 3 hingga 50 karakter (huruf kecil, angka, titik, atau garis bawah).';
+      notifyListeners();
+      return null;
+    }
+
+    final cleanBio = bio.trim();
+    if (cleanBio.runes.length > 500) {
+      _updateError = 'Bio maksimal 500 karakter.';
+      notifyListeners();
+      return null;
+    }
+
+    final cleanAvatarPath = avatarFilePath?.trim() ?? '';
+    if (cleanAvatarPath.isNotEmpty) {
+      final avatarFile = File(cleanAvatarPath);
+      if (!await avatarFile.exists()) {
+        _updateError = 'File foto profil tidak ditemukan di perangkat.';
+        notifyListeners();
+        return null;
+      }
+      final fileSize = await avatarFile.length();
+      if (fileSize < 1 || fileSize > 5 * 1024 * 1024) {
+        _updateError = 'Ukuran foto profil maksimal 5 MB.';
+        notifyListeners();
+        return null;
+      }
+    }
+
+    _isUpdatingProfile = true;
+    _updateError = null;
+    notifyListeners();
+
+    try {
+      final Map<String, dynamic> response;
+      if (cleanAvatarPath.isNotEmpty) {
+        response = await _apiClient.upload(
+          ApiConstants.updateProfile,
+          filePath: cleanAvatarPath,
+          fieldName: 'avatar',
+          fields: {
+            'name': cleanName,
+            'username': cleanUsername,
+            'bio': cleanBio,
+          },
+        );
+      } else {
+        response = await _apiClient.post(
+          ApiConstants.updateProfile,
+          body: {
+            'name': cleanName,
+            'username': cleanUsername,
+            'bio': cleanBio,
+            'remove_avatar': removeAvatar ? '1' : '0',
+          },
+        );
+      }
+
+      final rawUser = response['user'];
+      if (rawUser is! Map) {
+        throw const FormatException(
+          'Data pengguna tidak ditemukan di respons.',
+        );
+      }
+
+      final updatedUser = UserModel.fromJson(
+        Map<String, dynamic>.from(rawUser),
+      );
+      _applyUpdatedUserToCache(updatedUser);
+      return updatedUser;
+    } catch (e) {
+      _updateError = e.toString().replaceFirst('Exception: ', '');
+      return null;
+    } finally {
+      _isUpdatingProfile = false;
+      notifyListeners();
+    }
+  }
+
+  void _applyUpdatedUserToCache(UserModel updatedUser) {
+    final targetId = int.tryParse(updatedUser.id) ?? 0;
+    final resolvedAvatar = PostModel.resolveImageUrl(updatedUser.avatar);
+
+    UserProfileModel? patchProfile(UserProfileModel? p) {
+      if (p == null || (targetId > 0 && p.id != targetId)) return p;
+      final patchedPosts = p.posts
+          .map(
+            (post) => post.userId == p.id
+                ? post.copyWith(
+                    username: updatedUser.username,
+                    avatarUrl: resolvedAvatar,
+                  )
+                : post,
+          )
+          .toList();
+      final patchedReels = p.reels
+          .map(
+            (reel) => reel.userId == p.id
+                ? reel.copyWith(
+                    username: updatedUser.username,
+                    name: updatedUser.name,
+                    avatarUrl: resolvedAvatar,
+                  )
+                : reel,
+          )
+          .toList();
+      return p.copyWith(
+        username: updatedUser.username,
+        name: updatedUser.name,
+        avatarUrl: resolvedAvatar,
+        bio: updatedUser.bio,
+        posts: patchedPosts,
+        reels: patchedReels,
+      );
+    }
+
+    _ownProfile = patchProfile(_ownProfile);
+    _profile = patchProfile(_profile);
   }
 
   // ─────────────────────────────────────────────────────────────────────
@@ -395,11 +551,190 @@ class ProfileViewModel extends ChangeNotifier {
     if (changed) notifyListeners();
   }
 
+  /// Sinkronkan status repost postingan di halaman profil & daftar repost
+  void syncPostRepost({
+    required int postId,
+    required bool isReposted,
+    required int repostsCount,
+    PostModel? post,
+    int? currentUserId,
+  }) {
+    if (postId < 1) return;
+    var changed = false;
+
+    UserProfileModel? patch(UserProfileModel? pModel) {
+      if (pModel == null) return null;
+      PostModel? matchedPost = post;
+
+      final updatedPosts = pModel.posts.map((item) {
+        if (item.id == postId) {
+          changed = true;
+          final next = item.copyWith(
+            isReposted: isReposted,
+            repostsCount: repostsCount,
+          );
+          matchedPost ??= next;
+          return next;
+        }
+        return item;
+      }).toList();
+
+      var updatedReposts = pModel.reposts.map((rep) {
+        if (rep.isPost && rep.post!.id == postId) {
+          changed = true;
+          final next = rep.post!.copyWith(
+            isReposted: isReposted,
+            repostsCount: repostsCount,
+          );
+          matchedPost ??= next;
+          return rep.copyWith(post: next);
+        }
+        return rep;
+      }).toList();
+
+      var nextRepostsCount = pModel.repostsCount;
+      if (currentUserId != null &&
+          currentUserId > 0 &&
+          pModel.id == currentUserId) {
+        if (isReposted) {
+          final exists = updatedReposts.any(
+            (rep) => rep.isPost && rep.post!.id == postId,
+          );
+          if (!exists && matchedPost != null) {
+            changed = true;
+            updatedReposts = [
+              RepostItemModel(
+                id: 0,
+                targetType: 'post',
+                repostedAt: DateTime.now().toIso8601String(),
+                post: matchedPost!.copyWith(
+                  isReposted: true,
+                  repostsCount: repostsCount,
+                ),
+              ),
+              ...updatedReposts,
+            ];
+            nextRepostsCount = pModel.repostsCount + 1;
+          }
+        } else {
+          final beforeLen = updatedReposts.length;
+          updatedReposts = updatedReposts
+              .where((rep) => !(rep.isPost && rep.post!.id == postId))
+              .toList();
+          if (updatedReposts.length != beforeLen) {
+            changed = true;
+            nextRepostsCount = (pModel.repostsCount - 1).clamp(0, 999999);
+          }
+        }
+      }
+
+      return pModel.copyWith(
+        posts: updatedPosts,
+        reposts: updatedReposts,
+        repostsCount: nextRepostsCount,
+      );
+    }
+
+    _profile = patch(_profile);
+    _ownProfile = patch(_ownProfile);
+    if (changed) notifyListeners();
+  }
+
+  /// Sinkronkan status repost reel di halaman profil & daftar repost
+  void syncReelRepost({
+    required int reelId,
+    required bool isReposted,
+    required int repostsCount,
+    ReelModel? reel,
+    int? currentUserId,
+  }) {
+    if (reelId < 1) return;
+    var changed = false;
+
+    UserProfileModel? patch(UserProfileModel? pModel) {
+      if (pModel == null) return null;
+      ReelModel? matchedReel = reel;
+
+      final updatedReels = pModel.reels.map((item) {
+        if (item.id == reelId) {
+          changed = true;
+          final next = item.copyWith(
+            isReposted: isReposted,
+            repostsCount: repostsCount,
+          );
+          matchedReel ??= next;
+          return next;
+        }
+        return item;
+      }).toList();
+
+      var updatedReposts = pModel.reposts.map((rep) {
+        if (rep.isReel && rep.reel!.id == reelId) {
+          changed = true;
+          final next = rep.reel!.copyWith(
+            isReposted: isReposted,
+            repostsCount: repostsCount,
+          );
+          matchedReel ??= next;
+          return rep.copyWith(reel: next);
+        }
+        return rep;
+      }).toList();
+
+      var nextRepostsCount = pModel.repostsCount;
+      if (currentUserId != null &&
+          currentUserId > 0 &&
+          pModel.id == currentUserId) {
+        if (isReposted) {
+          final exists = updatedReposts.any(
+            (rep) => rep.isReel && rep.reel!.id == reelId,
+          );
+          if (!exists && matchedReel != null) {
+            changed = true;
+            updatedReposts = [
+              RepostItemModel(
+                id: 0,
+                targetType: 'reel',
+                repostedAt: DateTime.now().toIso8601String(),
+                reel: matchedReel!.copyWith(
+                  isReposted: true,
+                  repostsCount: repostsCount,
+                ),
+              ),
+              ...updatedReposts,
+            ];
+            nextRepostsCount = pModel.repostsCount + 1;
+          }
+        } else {
+          final beforeLen = updatedReposts.length;
+          updatedReposts = updatedReposts
+              .where((rep) => !(rep.isReel && rep.reel!.id == reelId))
+              .toList();
+          if (updatedReposts.length != beforeLen) {
+            changed = true;
+            nextRepostsCount = (pModel.repostsCount - 1).clamp(0, 999999);
+          }
+        }
+      }
+
+      return pModel.copyWith(
+        reels: updatedReels,
+        reposts: updatedReposts,
+        repostsCount: nextRepostsCount,
+      );
+    }
+
+    _profile = patch(_profile);
+    _ownProfile = patch(_ownProfile);
+    if (changed) notifyListeners();
+  }
+
   /// Reset state profil yang sedang di-push (tidak menghapus _ownProfile).
   void resetProfile() {
     _profile = null;
     _errorMessage = null;
     _isLoading = false;
+    _updateError = null;
     _followList = [];
     _followListError = null;
     _isLoadingFollowList = false;
@@ -411,5 +746,6 @@ class ProfileViewModel extends ChangeNotifier {
     _ownProfile = null;
     _ownProfileError = null;
     _isLoadingOwnProfile = false;
+    _isUpdatingProfile = false;
   }
 }

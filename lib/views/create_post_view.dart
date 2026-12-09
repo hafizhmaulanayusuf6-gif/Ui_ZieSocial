@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/viewmodel/create_post_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/widget/app_button.dart';
@@ -126,15 +127,19 @@ class _CreatePostViewState extends State<CreatePostView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final isLoading = context.watch<CreatePostViewModel>().isLoading;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colors.pageBackground,
       appBar: AppBar(
-        title: const Text('Buat Postingan'),
-        backgroundColor: Colors.white,
+        title: Text(
+          'Buat Postingan',
+          style: TextStyle(color: colors.textPrimary),
+        ),
+        backgroundColor: colors.surface,
         elevation: 0.5,
-        foregroundColor: Colors.black87,
+        foregroundColor: colors.textPrimary,
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -147,12 +152,9 @@ class _CreatePostViewState extends State<CreatePostView> {
                 child: Container(
                   height: 220,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF8F9FA),
+                    color: colors.surfaceSecondary,
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFFE2E8F0),
-                      width: 1.5,
-                    ),
+                    border: Border.all(color: colors.border, width: 1.5),
                   ),
                   child: _selectedImage != null
                       ? ClipRRect(
@@ -163,19 +165,19 @@ class _CreatePostViewState extends State<CreatePostView> {
                             width: double.infinity,
                           ),
                         )
-                      : const Column(
+                      : Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
                             Icon(
                               Icons.add_photo_alternate_outlined,
                               size: 48,
-                              color: Color(0xFF94A3B8),
+                              color: colors.textSecondary,
                             ),
-                            Gap(8),
+                            const Gap(8),
                             Text(
                               'Pilih Gambar (JPG, PNG max 5MB)',
                               style: TextStyle(
-                                color: Color(0xFF64748B),
+                                color: colors.textSecondary,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -189,28 +191,26 @@ class _CreatePostViewState extends State<CreatePostView> {
                 controller: _captionController,
                 maxLines: 3,
                 enabled: !isLoading,
+                style: TextStyle(color: colors.textPrimary, fontSize: 14),
                 decoration: InputDecoration(
                   hintText: 'Tulis caption menarik...',
-                  hintStyle: const TextStyle(
-                    color: Color(0xFF94A3B8),
+                  hintStyle: TextStyle(
+                    color: colors.textSecondary,
                     fontSize: 14,
                   ),
                   filled: true,
-                  fillColor: const Color(0xFFF8F9FA),
+                  fillColor: colors.surfaceSecondary,
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: BorderSide(color: colors.border),
                   ),
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                    borderSide: BorderSide(color: colors.border),
                   ),
                   focusedBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
-                    borderSide: const BorderSide(
-                      color: Color(0xFF4F46E5),
-                      width: 1.5,
-                    ),
+                    borderSide: BorderSide(color: colors.accent, width: 1.5),
                   ),
                 ),
               ),

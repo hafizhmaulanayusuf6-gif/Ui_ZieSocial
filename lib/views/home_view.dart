@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/story_model.dart';
 import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
@@ -15,10 +17,8 @@ import 'package:ziesocial/views/notifications_view.dart';
 import 'package:ziesocial/views/profile_view.dart';
 import 'package:ziesocial/views/search_view.dart';
 import 'package:ziesocial/views/story_viewer_view.dart';
+import 'package:ziesocial/widget/motion_widgets.dart';
 import 'package:ziesocial/widget/post_card.dart';
-
-const _primaryColor = Color(0xFF4F46E5);
-const _pageColor = Color(0xFFF8F9FC);
 
 class HomeView extends StatefulWidget {
   final bool isEmbeddedInShell;
@@ -154,120 +154,202 @@ class _HomeViewState extends State<HomeView> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: _pageColor,
-      extendBody: true,
-      body: SafeArea(
-        child: RefreshIndicator(
-          color: _primaryColor,
-          onRefresh: () async {
-            final userId = int.tryParse(
-              context.read<LoginViewModel>().user?.id ?? '',
-            );
-            if (userId != null && userId > 0) {
-              await Future.wait([
-                context.read<PostViewModel>().fetchPosts(
-                  userId: userId,
-                  refresh: true,
-                ),
-                context.read<StoryViewModel>().fetchStories(userId: userId),
-                context.read<NotificationViewModel>().fetchNotifications(
-                  refresh: true,
-                ),
-              ]);
-            }
-          },
-          child: CustomScrollView(
-            controller: _scrollController,
-            slivers: [
-              const SliverToBoxAdapter(child: _HomeHeader()),
-              const SliverToBoxAdapter(child: StoriesSection()),
-              Consumer<PostViewModel>(
-                builder: (context, viewModel, child) {
-                  if (viewModel.isLoading && viewModel.posts.isEmpty) {
-                    return const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
-                    );
-                  }
+    final colors = AppColors.of(context);
 
-                  if (viewModel.errorMessage != null &&
-                      viewModel.posts.isEmpty) {
-                    return SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24),
-                        child: Column(
-                          children: [
-                            const Text('Postingan gagal dimuat.'),
-                            const SizedBox(height: 8),
-                            Text(
-                              viewModel.errorMessage!,
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 12),
-                            ElevatedButton(
-                              onPressed: () {
-                                final userId = int.tryParse(
-                                  context.read<LoginViewModel>().user?.id ?? '',
-                                );
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: colors.isDark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: colors.pageBackground,
+        extendBody: true,
+        body: SafeArea(
+          bottom: !widget.isEmbeddedInShell,
+          child: RefreshIndicator(
+            color: colors.accent,
+            onRefresh: () async {
+              final userId = int.tryParse(
+                context.read<LoginViewModel>().user?.id ?? '',
+              );
+              if (userId != null && userId > 0) {
+                await Future.wait([
+                  context.read<PostViewModel>().fetchPosts(
+                    userId: userId,
+                    refresh: true,
+                  ),
+                  context.read<StoryViewModel>().fetchStories(userId: userId),
+                  context.read<NotificationViewModel>().fetchNotifications(
+                    refresh: true,
+                  ),
+                ]);
+              }
+            },
+            child: CustomScrollView(
+              controller: _scrollController,
+              slivers: [
+                const SliverToBoxAdapter(child: _HomeHeader()),
+                const SliverToBoxAdapter(child: StoriesSection()),
+                Consumer<PostViewModel>(
+                  builder: (context, viewModel, child) {
+                    if (viewModel.isLoading && viewModel.posts.isEmpty) {
+                      return const SliverToBoxAdapter(
+                        child: _HomeFeedSkeleton(),
+                      );
+                    }
 
-                                if (userId != null && userId > 0) {
-                                  viewModel.fetchPosts(userId: userId);
-                                }
-                              },
-                              child: const Text('Coba Lagi'),
-                            ),
-                          ],
+                    if (viewModel.errorMessage != null &&
+                        viewModel.posts.isEmpty) {
+                      return SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 40,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.wifi_off_rounded,
+                                size: 48,
+                                color: Colors.redAccent,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'Gagal memuat beranda',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                viewModel.errorMessage!,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              ElevatedButton.icon(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: colors.accentButton,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                                onPressed: () {
+                                  final userId = int.tryParse(
+                                    context.read<LoginViewModel>().user?.id ??
+                                        '',
+                                  );
+
+                                  if (userId != null && userId > 0) {
+                                    viewModel.fetchPosts(userId: userId);
+                                  }
+                                },
+                                icon: const Icon(
+                                  Icons.refresh_rounded,
+                                  size: 18,
+                                ),
+                                label: const Text('Muat Ulang'),
+                              ),
+                            ],
+                          ),
                         ),
+                      );
+                    }
+
+                    if (viewModel.posts.isEmpty) {
+                      return SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 32,
+                            vertical: 48,
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(18),
+                                decoration: BoxDecoration(
+                                  color: colors.accent.withValues(alpha: 0.1),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(
+                                  Icons.photo_library_outlined,
+                                  size: 42,
+                                  color: colors.accent,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                'Belum ada postingan',
+                                style: TextStyle(
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.w700,
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                'Tarik ke bawah untuk menyegarkan atau bagikan foto pertama Anda.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: colors.textSecondary,
+                                  height: 1.4,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }
+
+                    return SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) => PostCard(
+                          key: ValueKey(viewModel.posts[index].id),
+                          post: viewModel.posts[index],
+                        ),
+                        childCount: viewModel.posts.length,
                       ),
                     );
-                  }
-
-                  if (viewModel.posts.isEmpty) {
-                    return const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Center(child: Text('Belum ada postingan.')),
-                      ),
-                    );
-                  }
-
-                  return SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) => PostCard(
-                        key: ValueKey(viewModel.posts[index].id),
-                        post: viewModel.posts[index],
-                      ),
-                      childCount: viewModel.posts.length,
-                    ),
-                  );
-                },
-              ),
-              Consumer<PostViewModel>(
-                builder: (context, vm, child) {
-                  if (vm.isLoadingMore) {
-                    return const SliverToBoxAdapter(
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(vertical: 16),
-                        child: Center(
-                          child: SizedBox(
-                            width: 24,
-                            height: 24,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2.5,
-                              color: _primaryColor,
+                  },
+                ),
+                Consumer<PostViewModel>(
+                  builder: (context, vm, child) {
+                    if (vm.isLoadingMore) {
+                      return SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          child: Center(
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: colors.accent,
+                              ),
                             ),
                           ),
                         ),
-                      ),
+                      );
+                    }
+                    final bottomInset = MediaQuery.paddingOf(context).bottom;
+                    final spacerHeight = widget.isEmbeddedInShell
+                        ? (bottomInset + 20 > 96.0 ? bottomInset + 20 : 96.0)
+                        : 24.0;
+                    return SliverToBoxAdapter(
+                      child: SizedBox(height: spacerHeight),
                     );
-                  }
-                  return const SliverToBoxAdapter(child: SizedBox(height: 92));
-                },
-              ),
-            ],
+                  },
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -280,6 +362,7 @@ class _HomeHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final loggedInUser = context.watch<LoginViewModel>().user;
     final avatarUrl = (loggedInUser != null && loggedInUser.avatar.isNotEmpty)
         ? StoryItemModel.resolveStoryUrl(loggedInUser.avatar)
@@ -288,18 +371,18 @@ class _HomeHeader extends StatelessWidget {
     return Container(
       height: 56,
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFEDEEF2))),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border(bottom: BorderSide(color: colors.dividerSubtle)),
       ),
       child: Stack(
         alignment: Alignment.center,
         children: [
-          const Center(
+          Center(
             child: Text(
               'ZieSocial',
               style: TextStyle(
-                color: _primaryColor,
+                color: colors.accent,
                 fontSize: 22,
                 fontWeight: FontWeight.w800,
                 letterSpacing: -0.7,
@@ -320,16 +403,12 @@ class _HomeHeader extends StatelessWidget {
               },
               icon: CircleAvatar(
                 radius: 16,
-                backgroundColor: const Color(0xFFEEF0F5),
+                backgroundColor: colors.avatarBg,
                 backgroundImage: avatarUrl.isNotEmpty
                     ? NetworkImage(avatarUrl)
                     : null,
                 child: avatarUrl.isEmpty
-                    ? const Icon(
-                        Icons.person_rounded,
-                        color: _primaryColor,
-                        size: 20,
-                      )
+                    ? Icon(Icons.person_rounded, color: colors.accent, size: 20)
                     : null,
               ),
             ),
@@ -354,9 +433,9 @@ class _HomeHeader extends StatelessWidget {
                       ),
                     );
                   },
-                  icon: const Icon(
+                  icon: Icon(
                     Icons.search_rounded,
-                    color: _primaryColor,
+                    color: colors.accent,
                     size: 24,
                   ),
                 ),
@@ -381,15 +460,16 @@ class _HomeHeader extends StatelessWidget {
                       icon: Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.notifications_none_rounded,
-                            color: _primaryColor,
+                            color: colors.accent,
                             size: 24,
                           ),
-                          if (unread > 0)
-                            Positioned(
-                              right: -6,
-                              top: -5,
+                          Positioned(
+                            right: -6,
+                            top: -5,
+                            child: AnimatedBadgePop(
+                              count: unread,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 4.5,
@@ -400,10 +480,10 @@ class _HomeHeader extends StatelessWidget {
                                   minHeight: 16,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFF6C5CE7),
+                                  color: colors.chatAccent,
                                   borderRadius: BorderRadius.circular(10),
                                   border: Border.all(
-                                    color: Colors.white,
+                                    color: colors.surface,
                                     width: 1.5,
                                   ),
                                 ),
@@ -420,6 +500,7 @@ class _HomeHeader extends StatelessWidget {
                                 ),
                               ),
                             ),
+                          ),
                         ],
                       ),
                     );
@@ -439,6 +520,7 @@ class StoriesSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Consumer<StoryViewModel>(
       builder: (context, storyVm, child) {
         final followingStories = storyVm.followingStories;
@@ -448,41 +530,43 @@ class StoriesSection extends StatelessWidget {
         return Container(
           height: 112,
           padding: const EdgeInsets.only(top: 12, bottom: 10),
-          decoration: const BoxDecoration(
-            color: Colors.white,
-            border: Border(bottom: BorderSide(color: Color(0xFFEDEEF2))),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            border: Border(bottom: BorderSide(color: colors.dividerSubtle)),
           ),
-          child: ListView.separated(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
-            scrollDirection: Axis.horizontal,
-            itemCount: followingStories.length + 1,
-            separatorBuilder: (_, _) => const SizedBox(width: 13),
-            itemBuilder: (context, index) {
-              if (index == 0) {
-                return _YourStory(myStory: myStory, allGroups: allGroups);
-              }
+          child: storyVm.isLoading && allGroups.isEmpty
+              ? const _StoriesShimmerRow()
+              : ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: followingStories.length + 1,
+                  separatorBuilder: (_, _) => const SizedBox(width: 13),
+                  itemBuilder: (context, index) {
+                    if (index == 0) {
+                      return _YourStory(myStory: myStory, allGroups: allGroups);
+                    }
 
-              final group = followingStories[index - 1];
-              final groupIndexInAll = allGroups.indexOf(group);
+                    final group = followingStories[index - 1];
+                    final groupIndexInAll = allGroups.indexOf(group);
 
-              return _StoryItem(
-                group: group,
-                onTap: () {
-                  if (allGroups.isNotEmpty && groupIndexInAll != -1) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => StoryViewerView(
-                          storyGroups: allGroups,
-                          initialGroupIndex: groupIndexInAll,
-                        ),
-                      ),
+                    return _StoryItem(
+                      group: group,
+                      onTap: () {
+                        if (allGroups.isNotEmpty && groupIndexInAll != -1) {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => StoryViewerView(
+                                storyGroups: allGroups,
+                                initialGroupIndex: groupIndexInAll,
+                              ),
+                            ),
+                          );
+                        }
+                      },
                     );
-                  }
-                },
-              );
-            },
-          ),
+                  },
+                ),
         );
       },
     );
@@ -541,6 +625,7 @@ class _YourStory extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final loggedInUser = context.watch<LoginViewModel>().user;
     final hasActiveStories = myStory != null && myStory!.stories.isNotEmpty;
 
@@ -582,36 +667,36 @@ class _YourStory extends StatelessWidget {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: hasActiveStories
-                        ? const LinearGradient(
+                        ? LinearGradient(
                             colors: [
-                              _primaryColor,
-                              Color(0xFF9B5DE5),
-                              Color(0xFFFFA45B),
+                              colors.accent,
+                              const Color(0xFF9B5DE5),
+                              const Color(0xFFFFA45B),
                             ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           )
                         : null,
                     border: !hasActiveStories
-                        ? Border.all(color: const Color(0xFFE0E3EA), width: 1.5)
+                        ? Border.all(color: colors.border, width: 1.5)
                         : null,
                   ),
                   child: Container(
                     padding: const EdgeInsets.all(2),
-                    decoration: const BoxDecoration(
-                      color: Colors.white,
+                    decoration: BoxDecoration(
+                      color: colors.surface,
                       shape: BoxShape.circle,
                     ),
                     child: CircleAvatar(
                       radius: 21,
-                      backgroundColor: const Color(0xFFEEF0F5),
+                      backgroundColor: colors.avatarBg,
                       backgroundImage: avatarUrl.isNotEmpty
                           ? NetworkImage(avatarUrl)
                           : null,
                       child: avatarUrl.isEmpty
-                          ? const Icon(
+                          ? Icon(
                               Icons.person,
-                              color: Color(0xFF9CA3AF),
+                              color: colors.textSecondary,
                               size: 24,
                             )
                           : null,
@@ -628,9 +713,9 @@ class _YourStory extends StatelessWidget {
                     width: 20,
                     height: 20,
                     decoration: BoxDecoration(
-                      color: _primaryColor,
+                      color: colors.accentButton,
                       shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2),
+                      border: Border.all(color: colors.surface, width: 2),
                     ),
                     child: const Icon(Icons.add, size: 13, color: Colors.white),
                   ),
@@ -639,14 +724,14 @@ class _YourStory extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          const Text(
+          Text(
             'Your Story',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: 10.5,
               fontWeight: FontWeight.w600,
-              color: Color(0xFF333333),
+              color: colors.textPrimary,
             ),
           ),
         ],
@@ -663,6 +748,7 @@ class _StoryItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final isUnviewed = !group.allViewed;
 
     return GestureDetector(
@@ -676,36 +762,36 @@ class _StoryItem extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 gradient: isUnviewed
-                    ? const LinearGradient(
+                    ? LinearGradient(
                         colors: [
-                          _primaryColor,
-                          Color(0xFF9B5DE5),
-                          Color(0xFFFFA45B),
+                          colors.accent,
+                          const Color(0xFF9B5DE5),
+                          const Color(0xFFFFA45B),
                         ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       )
                     : null,
                 border: !isUnviewed
-                    ? Border.all(color: const Color(0xFFE0E3EA), width: 1.5)
+                    ? Border.all(color: colors.border, width: 1.5)
                     : null,
               ),
               child: Container(
                 padding: const EdgeInsets.all(2),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
+                decoration: BoxDecoration(
+                  color: colors.surface,
                   shape: BoxShape.circle,
                 ),
                 child: CircleAvatar(
                   radius: 21,
-                  backgroundColor: const Color(0xFFEEF0F5),
+                  backgroundColor: colors.avatarBg,
                   backgroundImage: group.avatarUrl.isNotEmpty
                       ? NetworkImage(group.avatarUrl)
                       : null,
                   child: group.avatarUrl.isEmpty
-                      ? const Icon(
+                      ? Icon(
                           Icons.person,
-                          color: Color(0xFF9CA3AF),
+                          color: colors.textSecondary,
                           size: 24,
                         )
                       : null,
@@ -720,13 +806,112 @@ class _StoryItem extends StatelessWidget {
               style: TextStyle(
                 fontSize: 10.5,
                 fontWeight: isUnviewed ? FontWeight.w600 : FontWeight.w500,
-                color: isUnviewed
-                    ? const Color(0xFF1F2937)
-                    : const Color(0xFF6B7280),
+                color: isUnviewed ? colors.textPrimary : colors.textSecondary,
               ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _StoriesShimmerRow extends StatelessWidget {
+  const _StoriesShimmerRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppShimmer(
+      child: ListView.separated(
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: 5,
+        separatorBuilder: (_, _) => const SizedBox(width: 13),
+        itemBuilder: (context, index) {
+          return const SizedBox(
+            width: 54,
+            child: Column(
+              children: [
+                ShimmerBox(width: 50, height: 50, isCircle: true),
+                SizedBox(height: 8),
+                ShimmerBox(width: 44, height: 10, borderRadius: 4),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _HomeFeedSkeleton extends StatelessWidget {
+  const _HomeFeedSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return AppShimmer(
+      child: Column(
+        children: List.generate(2, (index) {
+          return Container(
+            margin: const EdgeInsets.only(top: 8),
+            color: colors.surface,
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, 10),
+                  child: Row(
+                    children: [
+                      ShimmerBox(width: 32, height: 32, isCircle: true),
+                      SizedBox(width: 10),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ShimmerBox(width: 110, height: 11, borderRadius: 5),
+                          SizedBox(height: 6),
+                          ShimmerBox(width: 72, height: 9, borderRadius: 4),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: ShimmerBox(
+                    width: double.infinity,
+                    height: double.infinity,
+                    borderRadius: 0,
+                  ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, 12, 16, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          ShimmerBox(width: 22, height: 22, isCircle: true),
+                          SizedBox(width: 14),
+                          ShimmerBox(width: 22, height: 22, isCircle: true),
+                          SizedBox(width: 14),
+                          ShimmerBox(width: 22, height: 22, isCircle: true),
+                          Spacer(),
+                          ShimmerBox(width: 22, height: 22, isCircle: true),
+                        ],
+                      ),
+                      SizedBox(height: 12),
+                      ShimmerBox(width: 180, height: 11, borderRadius: 5),
+                      SizedBox(height: 7),
+                      ShimmerBox(width: 130, height: 10, borderRadius: 5),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }),
       ),
     );
   }

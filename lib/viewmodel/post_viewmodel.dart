@@ -17,9 +17,13 @@ class PostViewModel extends ChangeNotifier {
 
   final Set<int> _postsBeingLiked = {};
   final Set<int> _postsBeingSaved = {};
+  final Set<int> _repostingPostIds = {};
+
+  bool isReposting(int postId) => _repostingPostIds.contains(postId);
 
   List<PostModel> _savedPosts = [];
   bool _isLoadingSaved = false;
+  bool _hasLoadedSavedOnce = false;
   String? _savedErrorMessage;
 
   List<PostModel> get posts => _posts;
@@ -30,6 +34,7 @@ class PostViewModel extends ChangeNotifier {
 
   List<PostModel> get savedPosts => _savedPosts;
   bool get isLoadingSaved => _isLoadingSaved;
+  bool get hasLoadedSavedOnce => _hasLoadedSavedOnce;
   String? get savedErrorMessage => _savedErrorMessage;
 
   Future<void> fetchPosts({required int userId, bool refresh = false}) async {
@@ -144,6 +149,7 @@ class PostViewModel extends ChangeNotifier {
 
         return PostModel.fromJson(Map<String, dynamic>.from(item));
       }).toList();
+      _hasLoadedSavedOnce = true;
     } catch (e) {
       _savedErrorMessage = e.toString().replaceFirst('Exception: ', '');
     } finally {
@@ -191,18 +197,27 @@ class PostViewModel extends ChangeNotifier {
           response['is_saved'] == '1' ||
           (response['message'] != null && willSave);
 
-      if (postIndex != -1) {
-        _posts[postIndex] = _posts[postIndex].copyWith(isSaved: newIsSaved);
+      final currentPostIdx = _posts.indexWhere((post) => post.id == postId);
+      final currentSavedIdx = _savedPosts.indexWhere(
+        (post) => post.id == postId,
+      );
+
+      if (currentPostIdx != -1) {
+        _posts[currentPostIdx] = _posts[currentPostIdx].copyWith(
+          isSaved: newIsSaved,
+        );
       }
 
       if (newIsSaved) {
-        if (savedIndex == -1) {
-          final postToSave = postIndex != -1 ? _posts[postIndex] : targetPost;
-          _savedPosts.insert(0, postToSave.copyWith(isSaved: true));
-        } else {
-          _savedPosts[savedIndex] = _savedPosts[savedIndex].copyWith(
+        if (currentSavedIdx != -1) {
+          _savedPosts[currentSavedIdx] = _savedPosts[currentSavedIdx].copyWith(
             isSaved: true,
           );
+        } else if (_hasLoadedSavedOnce) {
+          final postToSave = currentPostIdx != -1
+              ? _posts[currentPostIdx]
+              : targetPost;
+          _savedPosts.insert(0, postToSave.copyWith(isSaved: true));
         }
       } else {
         _savedPosts.removeWhere((post) => post.id == postId);
@@ -278,6 +293,102 @@ class PostViewModel extends ChangeNotifier {
       return false;
     } finally {
       _postsBeingLiked.remove(postId);
+      notifyListeners();
+    }
+  }
+
+  Future<Map<String, dynamic>?> toggleRepost({
+    required int postId,
+    PostModel? fallbackPost,
+  }) async {
+    if (postId < 1 || _repostingPostIds.contains(postId)) {
+      return null;
+    }
+
+    final index = _posts.indexWhere((post) => post.id == postId);
+    final savedIndex = _savedPosts.indexWhere((post) => post.id == postId);
+
+    if (index == -1 && savedIndex == -1 && fallbackPost == null) {
+      return null;
+    }
+
+    final previous = index != -1
+        ? _posts[index]
+        : (savedIndex != -1 ? _savedPosts[savedIndex] : fallbackPost!);
+
+    final nextReposted = !previous.isReposted;
+    final nextCount = nextReposted
+        ? previous.repostsCount + 1
+        : (previous.repostsCount > 0 ? previous.repostsCount - 1 : 0);
+
+    _repostingPostIds.add(postId);
+    if (index != -1) {
+      _posts[index] = _posts[index].copyWith(
+        isReposted: nextReposted,
+        repostsCount: nextCount,
+      );
+    }
+    if (savedIndex != -1) {
+      _savedPosts[savedIndex] = _savedPosts[savedIndex].copyWith(
+        isReposted: nextReposted,
+        repostsCount: nextCount,
+      );
+    }
+    notifyListeners();
+
+    try {
+      final response = await _apiClient.post(
+        ApiConstants.repostToggle,
+        body: {'target_type': 'post', 'target_id': postId},
+      );
+
+      final serverReposted = response.containsKey('is_reposted')
+          ? (response['is_reposted'] == true ||
+                response['is_reposted'] == 1 ||
+                response['is_reposted'] == '1')
+          : nextReposted;
+      final serverCount =
+          int.tryParse('${response['repost_count'] ?? ''}') ?? nextCount;
+
+      final currentIdx = _posts.indexWhere((post) => post.id == postId);
+      if (currentIdx != -1) {
+        _posts[currentIdx] = _posts[currentIdx].copyWith(
+          isReposted: serverReposted,
+          repostsCount: serverCount,
+        );
+      }
+      final currentSavedIdx = _savedPosts.indexWhere(
+        (post) => post.id == postId,
+      );
+      if (currentSavedIdx != -1) {
+        _savedPosts[currentSavedIdx] = _savedPosts[currentSavedIdx].copyWith(
+          isReposted: serverReposted,
+          repostsCount: serverCount,
+        );
+      }
+      _errorMessage = null;
+      return {'is_reposted': serverReposted, 'repost_count': serverCount};
+    } catch (e) {
+      final currentIdx = _posts.indexWhere((post) => post.id == postId);
+      if (currentIdx != -1) {
+        _posts[currentIdx] = _posts[currentIdx].copyWith(
+          isReposted: previous.isReposted,
+          repostsCount: previous.repostsCount,
+        );
+      }
+      final currentSavedIdx = _savedPosts.indexWhere(
+        (post) => post.id == postId,
+      );
+      if (currentSavedIdx != -1) {
+        _savedPosts[currentSavedIdx] = _savedPosts[currentSavedIdx].copyWith(
+          isReposted: previous.isReposted,
+          repostsCount: previous.repostsCount,
+        );
+      }
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      return null;
+    } finally {
+      _repostingPostIds.remove(postId);
       notifyListeners();
     }
   }
@@ -439,6 +550,23 @@ class PostViewModel extends ChangeNotifier {
         commentsCount: commentCount,
       );
     }
+    notifyListeners();
+  }
+
+  void clear() {
+    _posts = [];
+    _savedPosts = [];
+    _isLoading = false;
+    _isLoadingMore = false;
+    _isLoadingSaved = false;
+    _hasLoadedSavedOnce = false;
+    _hasMore = true;
+    _nextCursor = null;
+    _errorMessage = null;
+    _savedErrorMessage = null;
+    _postsBeingLiked.clear();
+    _postsBeingSaved.clear();
+    _repostingPostIds.clear();
     notifyListeners();
   }
 }
