@@ -67,6 +67,11 @@ class NotificationModel {
             : 'membagikan postingan kepada Anda';
       case 'missed_call':
         return 'panggilan tidak terjawab';
+      case 'repost':
+        if (note.isNotEmpty) {
+          return note[0].toLowerCase() + note.substring(1);
+        }
+        return 'merepost konten Anda';
       default:
         return 'berinteraksi dengan Anda';
     }

@@ -1,24 +1,28 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lottie/lottie.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/model/chat_model.dart';
 import 'package:ziesocial/model/comment_model.dart';
 import 'package:ziesocial/model/post_model.dart';
 import 'package:ziesocial/viewmodel/comment_viewmodel.dart';
+import 'package:ziesocial/viewmodel/explore_viewmodel.dart';
+import 'package:ziesocial/viewmodel/liked_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/viewmodel/post_viewmodel.dart';
 import 'package:ziesocial/viewmodel/profile_viewmodel.dart';
 import 'package:ziesocial/viewmodel/search_viewmodel.dart';
 import 'package:ziesocial/views/chat_detail_view.dart';
 import 'package:ziesocial/views/profile_view.dart';
+import 'package:ziesocial/widget/motion_widgets.dart';
 import 'package:ziesocial/widget/share_post_bottom_sheet.dart';
-
-const _primaryColor = Color(0xFF4F46E5);
 
 class PostCard extends StatefulWidget {
   final PostModel post;
+  final String? heroTag;
 
-  const PostCard({super.key, required this.post});
+  const PostCard({super.key, required this.post, this.heroTag});
 
   @override
   State<PostCard> createState() => _PostCardState();
@@ -28,6 +32,7 @@ class _PostCardState extends State<PostCard> {
   bool _showLikeAnimation = false;
 
   Future<void> _toggleSave() async {
+    HapticFeedback.lightImpact();
     final userId = int.tryParse(context.read<LoginViewModel>().user?.id ?? '');
 
     if (userId == null || userId < 1) {
@@ -60,7 +65,7 @@ class _PostCardState extends State<PostCard> {
         SnackBar(
           content: Text(
             willSave
-                ? 'Postingan berhasil disimpan.'
+                ? 'Postingan disimpan.'
                 : 'Postingan dihapus dari simpanan.',
           ),
           duration: const Duration(seconds: 2),
@@ -81,6 +86,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _toggleLike() async {
+    HapticFeedback.lightImpact();
     final userId = int.tryParse(context.read<LoginViewModel>().user?.id ?? '');
 
     if (userId == null || userId < 1) {
@@ -98,15 +104,27 @@ class _PostCardState extends State<PostCard> {
     );
 
     if (success && mounted) {
+      final newLikes = (widget.post.likesCount + (willLike ? 1 : -1)).clamp(
+        0,
+        999999,
+      );
       try {
-        final newLikes = (widget.post.likesCount + (willLike ? 1 : -1)).clamp(
-          0,
-          999999,
-        );
         context.read<ProfileViewModel>().syncPostLike(
           postId: widget.post.id,
           isLiked: willLike,
           likesCount: newLikes,
+        );
+      } catch (_) {}
+      try {
+        final updatedPost = widget.post.copyWith(
+          isLiked: willLike,
+          likesCount: newLikes,
+        );
+        context.read<ExploreViewModel>().syncPost(updatedPost);
+        context.read<LikedViewModel>().syncPostLike(
+          postId: widget.post.id,
+          isLiked: willLike,
+          post: updatedPost,
         );
       } catch (_) {}
     } else if (!success && mounted) {
@@ -116,7 +134,83 @@ class _PostCardState extends State<PostCard> {
         SnackBar(
           content: Text(
             message == null || message.isEmpty
-                ? 'Gagal memperbarui Like.'
+                ? 'Gagal memperbarui suka.'
+                : message,
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _toggleRepost() async {
+    HapticFeedback.lightImpact();
+    final userId = int.tryParse(context.read<LoginViewModel>().user?.id ?? '');
+
+    if (userId == null || userId < 1) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Silakan login kembali.')));
+      return;
+    }
+
+    final postVm = context.read<PostViewModel>();
+    if (postVm.isReposting(widget.post.id)) return;
+
+    final result = await postVm.toggleRepost(
+      postId: widget.post.id,
+      fallbackPost: widget.post,
+    );
+
+    if (!mounted) return;
+
+    if (result != null) {
+      final isReposted = result['is_reposted'] == true;
+      final repostsCount =
+          (result['repost_count'] as int?) ?? widget.post.repostsCount;
+      final updatedPost = widget.post.copyWith(
+        isReposted: isReposted,
+        repostsCount: repostsCount,
+      );
+
+      try {
+        context.read<ProfileViewModel>().syncPostRepost(
+          postId: widget.post.id,
+          isReposted: isReposted,
+          repostsCount: repostsCount,
+          post: updatedPost,
+          currentUserId: userId,
+        );
+      } catch (_) {}
+
+      try {
+        context.read<ExploreViewModel>().syncPostRepost(
+          postId: widget.post.id,
+          isReposted: isReposted,
+          repostsCount: repostsCount,
+        );
+        context.read<LikedViewModel>().syncPostRepost(
+          postId: widget.post.id,
+          isReposted: isReposted,
+          repostsCount: repostsCount,
+        );
+      } catch (_) {}
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isReposted ? 'Postingan direpost ke profil.' : 'Repost dibatalkan.',
+          ),
+          duration: const Duration(milliseconds: 1500),
+        ),
+      );
+    } else {
+      final message = postVm.errorMessage;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            message == null || message.isEmpty
+                ? 'Gagal memperbarui repost.'
                 : message,
           ),
         ),
@@ -144,21 +238,21 @@ class _PostCardState extends State<PostCard> {
   }
 
   void _showPostOptions(BuildContext context, bool isOwner, int currentUserId) {
+    final colors = AppColors.of(context);
     showModalBottomSheet(
       context: context,
+      backgroundColor: colors.surface,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
       ),
       builder: (bottomSheetContext) {
+        final sheetColors = AppColors.of(bottomSheetContext);
         return SafeArea(
           child: Wrap(
             children: [
               if (isOwner) ...[
                 ListTile(
-                  leading: const Icon(
-                    Icons.edit_outlined,
-                    color: _primaryColor,
-                  ),
+                  leading: Icon(Icons.edit_outlined, color: sheetColors.accent),
                   title: const Text('Edit Caption'),
                   onTap: () {
                     Navigator.pop(bottomSheetContext);
@@ -238,9 +332,7 @@ class _PostCardState extends State<PostCard> {
                     );
                   } catch (_) {}
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Caption berhasil diperbarui.'),
-                    ),
+                    const SnackBar(content: Text('Caption diperbarui.')),
                   );
                 } else {
                   final error =
@@ -295,9 +387,7 @@ class _PostCardState extends State<PostCard> {
                     );
                   } catch (_) {}
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Postingan berhasil dihapus.'),
-                    ),
+                    const SnackBar(content: Text('Postingan dihapus.')),
                   );
                 } else {
                   final error =
@@ -308,7 +398,7 @@ class _PostCardState extends State<PostCard> {
                   ).showSnackBar(SnackBar(content: Text(error)));
                 }
               },
-              child: const Text('Hapus'),
+              child: const Text('Hapus Postingan'),
             ),
           ],
         );
@@ -385,10 +475,11 @@ class _PostCardState extends State<PostCard> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final post = widget.post;
     return Container(
       margin: const EdgeInsets.only(top: 0),
-      color: Colors.white,
+      color: colors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -410,12 +501,16 @@ class _PostCardState extends State<PostCard> {
                   },
                   child: CircleAvatar(
                     radius: 16,
-                    backgroundColor: const Color(0xFFE9EDF5),
+                    backgroundColor: colors.avatarBg,
                     backgroundImage: post.avatarUrl.isNotEmpty
                         ? NetworkImage(post.avatarUrl)
                         : null,
                     child: post.avatarUrl.isEmpty
-                        ? const Icon(Icons.person, size: 18)
+                        ? Icon(
+                            Icons.person,
+                            size: 18,
+                            color: colors.textSecondary,
+                          )
                         : null,
                   ),
                 ),
@@ -438,17 +533,18 @@ class _PostCardState extends State<PostCard> {
                       children: [
                         Text(
                           post.username,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
+                            color: colors.textPrimary,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           post.location,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 10,
-                            color: Color(0xFF858A96),
+                            color: colors.textSecondary,
                           ),
                         ),
                       ],
@@ -465,7 +561,11 @@ class _PostCardState extends State<PostCard> {
                         currentUserId > 0 && currentUserId == post.userId;
                     _showPostOptions(context, isOwner, currentUserId);
                   },
-                  icon: const Icon(Icons.more_horiz, size: 22),
+                  icon: Icon(
+                    Icons.more_horiz,
+                    size: 22,
+                    color: colors.textBody,
+                  ),
                 ),
               ],
             ),
@@ -480,39 +580,52 @@ class _PostCardState extends State<PostCard> {
                   child: GestureDetector(
                     onDoubleTap: _likeWithAnimation,
                     child: post.imageUrl.isEmpty
-                        ? const ColoredBox(
-                            color: Color(0xFFE9EDF5),
+                        ? ColoredBox(
+                            color: colors.surfaceSecondary,
                             child: Center(
                               child: Icon(
                                 Icons.image_not_supported_outlined,
                                 size: 42,
+                                color: colors.textSecondary,
                               ),
                             ),
                           )
-                        : Image.network(
-                            post.imageUrl,
-                            cacheWidth: 1080,
-                            width: double.infinity,
-                            fit: BoxFit.cover,
-                            loadingBuilder: (context, child, progress) {
-                              if (progress == null) return child;
+                        : (() {
+                            final imageWidget = Image.network(
+                              post.imageUrl,
+                              cacheWidth: 1080,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              frameBuilder: smoothImageFrameBuilder,
+                              loadingBuilder: (context, child, progress) {
+                                if (progress == null) return child;
 
-                              return const Center(
-                                child: CircularProgressIndicator(
-                                  color: _primaryColor,
-                                ),
-                              );
-                            },
-                            errorBuilder: (_, _, _) => const ColoredBox(
-                              color: Color(0xFFE9EDF5),
-                              child: Center(
-                                child: Icon(
-                                  Icons.image_not_supported_outlined,
-                                  size: 42,
+                                return ColoredBox(
+                                  color: colors.surfaceSecondary,
+                                  child: Center(
+                                    child: CircularProgressIndicator(
+                                      color: colors.accent,
+                                    ),
+                                  ),
+                                );
+                              },
+                              errorBuilder: (_, _, _) => ColoredBox(
+                                color: colors.surfaceSecondary,
+                                child: Center(
+                                  child: Icon(
+                                    Icons.image_not_supported_outlined,
+                                    size: 42,
+                                    color: colors.textSecondary,
+                                  ),
                                 ),
                               ),
-                            ),
-                          ),
+                            );
+                            if (widget.heroTag == null) return imageWidget;
+                            return Hero(
+                              tag: widget.heroTag!,
+                              child: imageWidget,
+                            );
+                          })(),
                   ),
                 ),
 
@@ -530,31 +643,46 @@ class _PostCardState extends State<PostCard> {
           ),
 
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 7, 16, 0),
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
             child: Row(
               children: [
                 _ActionIcon(
                   icon: post.isLiked ? Icons.favorite : Icons.favorite_border,
-                  color: post.isLiked
-                      ? Colors.redAccent
-                      : const Color(0xFF424650),
+                  color: post.isLiked ? Colors.redAccent : colors.textBody,
+                  useSpringBounce: true,
+                  isActive: post.isLiked,
                   onTap: _toggleLike,
                 ),
-                const SizedBox(width: 15),
+                const SizedBox(width: 10),
                 _ActionIcon(
                   icon: Icons.mode_comment_outlined,
+                  color: colors.textBody,
                   onTap: _openComments,
                 ),
-                const SizedBox(width: 15),
-                _ActionIcon(icon: Icons.send_outlined, onTap: _openSharePost),
+                const SizedBox(width: 10),
+                _ActionIcon(
+                  icon: Icons.repeat_rounded,
+                  color: post.isReposted
+                      ? const Color(0xFF10B981)
+                      : colors.textBody,
+                  useSpringBounce: true,
+                  isActive: post.isReposted,
+                  onTap: _toggleRepost,
+                ),
+                const SizedBox(width: 10),
+                _ActionIcon(
+                  icon: Icons.send_outlined,
+                  color: colors.textBody,
+                  onTap: _openSharePost,
+                ),
                 const Spacer(),
                 _ActionIcon(
                   icon: widget.post.isSaved
                       ? Icons.bookmark
                       : Icons.bookmark_border,
-                  color: widget.post.isSaved
-                      ? _primaryColor
-                      : const Color(0xFF424650),
+                  color: widget.post.isSaved ? colors.accent : colors.textBody,
+                  useSpringBounce: true,
+                  isActive: widget.post.isSaved,
                   onTap: _toggleSave,
                 ),
               ],
@@ -565,11 +693,12 @@ class _PostCardState extends State<PostCard> {
             child: GestureDetector(
               onTap: _openComments,
               child: Text(
-                '${post.likesCount} likes · ${post.commentsCount} comments',
-                style: const TextStyle(
+                '${post.likesCount} suka · ${post.commentsCount} komentar'
+                '${post.repostsCount > 0 ? ' · ${post.repostsCount} repost' : ''}',
+                style: TextStyle(
                   fontSize: 10.5,
                   fontWeight: FontWeight.w700,
-                  color: Color(0xFF454956),
+                  color: colors.textBody,
                 ),
               ),
             ),
@@ -578,15 +707,18 @@ class _PostCardState extends State<PostCard> {
             padding: const EdgeInsets.fromLTRB(16, 7, 16, 0),
             child: RichText(
               text: TextSpan(
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 11.5,
-                  color: Color(0xFF343741),
+                  color: colors.textBody,
                   height: 1.35,
                 ),
                 children: [
                   TextSpan(
                     text: '${post.username}  ',
-                    style: const TextStyle(fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
                   ),
                   TextSpan(text: post.caption),
                 ],
@@ -597,7 +729,7 @@ class _PostCardState extends State<PostCard> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Text(
               post.createdAt.isEmpty ? '' : post.createdAt,
-              style: const TextStyle(fontSize: 9, color: Color(0xFF8A8E98)),
+              style: TextStyle(fontSize: 9, color: colors.textSecondary),
             ),
           ),
         ],
@@ -608,23 +740,31 @@ class _PostCardState extends State<PostCard> {
 
 class _ActionIcon extends StatelessWidget {
   final IconData icon;
-  final Color color;
+  final Color? color;
   final VoidCallback onTap;
+  final bool useSpringBounce;
+  final bool isActive;
 
   const _ActionIcon({
     required this.icon,
     required this.onTap,
-    this.color = const Color(0xFF424650),
+    this.color,
+    this.useSpringBounce = false,
+    this.isActive = false,
   });
 
   @override
   Widget build(BuildContext context) {
+    final resolvedColor = color ?? AppColors.of(context).textBody;
+    final iconWidget = Icon(icon, size: 22, color: resolvedColor);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
-        child: Icon(icon, size: 22, color: color),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+        child: useSpringBounce
+            ? SpringBounceIcon(isActive: isActive, child: iconWidget)
+            : iconWidget,
       ),
     );
   }
@@ -763,12 +903,13 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
   @override
   Widget build(BuildContext context) {
     final mediaQuery = MediaQuery.of(context);
+    final colors = AppColors.of(context);
 
     return Container(
       height: mediaQuery.size.height * 0.75,
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
         children: [
@@ -777,7 +918,7 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: const Color(0xFFD1D5DB),
+              color: colors.handleBar,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -785,29 +926,35 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Row(
               children: [
-                const Text(
+                Text(
                   'Komentar',
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1F2937),
+                    color: colors.textPrimary,
                   ),
                 ),
                 const Spacer(),
                 IconButton(
                   visualDensity: VisualDensity.compact,
-                  icon: const Icon(Icons.close_rounded, size: 20),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 20,
+                    color: colors.textSecondary,
+                  ),
                   onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
           ),
-          const Divider(height: 1, color: Color(0xFFE5E7EB)),
+          Divider(height: 1, color: colors.border),
           Expanded(
             child: Consumer<CommentViewModel>(
               builder: (context, commentVm, child) {
                 if (commentVm.isLoading && commentVm.comments.isEmpty) {
-                  return const Center(child: CircularProgressIndicator());
+                  return Center(
+                    child: CircularProgressIndicator(color: colors.accent),
+                  );
                 }
 
                 if (commentVm.errorMessage != null &&
@@ -818,7 +965,10 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(commentVm.errorMessage!),
+                          Text(
+                            commentVm.errorMessage!,
+                            style: TextStyle(color: colors.textSecondary),
+                          ),
                           const SizedBox(height: 12),
                           ElevatedButton(
                             onPressed: () =>
@@ -832,30 +982,30 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                 }
 
                 if (commentVm.comments.isEmpty) {
-                  return const Center(
+                  return Center(
                     child: Padding(
-                      padding: EdgeInsets.all(32),
+                      padding: const EdgeInsets.all(32),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Icon(
                             Icons.chat_bubble_outline_rounded,
                             size: 48,
-                            color: Color(0xFF9CA3AF),
+                            color: colors.textSecondary,
                           ),
-                          SizedBox(height: 12),
+                          const SizedBox(height: 12),
                           Text(
                             'Belum ada komentar.',
                             style: TextStyle(
-                              color: Color(0xFF6B7280),
+                              color: colors.textPrimary,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          SizedBox(height: 4),
+                          const SizedBox(height: 4),
                           Text(
                             'Jadilah yang pertama berkomentar!',
                             style: TextStyle(
-                              color: Color(0xFF9CA3AF),
+                              color: colors.textSecondary,
                               fontSize: 12,
                             ),
                           ),
@@ -884,12 +1034,16 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                       children: [
                         CircleAvatar(
                           radius: 16,
-                          backgroundColor: const Color(0xFFE5E7EB),
+                          backgroundColor: colors.avatarBg,
                           backgroundImage: comment.avatarUrl.isNotEmpty
                               ? NetworkImage(comment.avatarUrl)
                               : null,
                           child: comment.avatarUrl.isEmpty
-                              ? const Icon(Icons.person, size: 18)
+                              ? Icon(
+                                  Icons.person,
+                                  size: 18,
+                                  color: colors.textSecondary,
+                                )
                               : null,
                         ),
                         const SizedBox(width: 10),
@@ -901,18 +1055,18 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                                 children: [
                                   Text(
                                     comment.username,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w700,
-                                      color: Color(0xFF1F2937),
+                                      color: colors.textPrimary,
                                     ),
                                   ),
                                   const SizedBox(width: 8),
                                   Text(
                                     comment.createdAt,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 9.5,
-                                      color: Color(0xFF9CA3AF),
+                                      color: colors.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -920,9 +1074,9 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                               const SizedBox(height: 3),
                               Text(
                                 comment.text,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: 12,
-                                  color: Color(0xFF374151),
+                                  color: colors.textBody,
                                   height: 1.3,
                                 ),
                               ),
@@ -932,10 +1086,10 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                         if (canDelete)
                           IconButton(
                             visualDensity: VisualDensity.compact,
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.delete_outline_rounded,
                               size: 16,
-                              color: Color(0xFF9CA3AF),
+                              color: colors.textSecondary,
                             ),
                             tooltip: 'Hapus komentar',
                             onPressed: () => _deleteComment(comment),
@@ -954,21 +1108,24 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
               top: 8,
               bottom: mediaQuery.viewInsets.bottom + 12,
             ),
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: Color(0xFFE5E7EB))),
+            decoration: BoxDecoration(
+              color: colors.surface,
+              border: Border(top: BorderSide(color: colors.border)),
             ),
             child: Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _commentController,
+                    style: TextStyle(color: colors.textPrimary, fontSize: 13),
                     decoration: InputDecoration(
                       hintText: 'Tambahkan komentar...',
-                      hintStyle: const TextStyle(
+                      hintStyle: TextStyle(
                         fontSize: 12.5,
-                        color: Color(0xFF9CA3AF),
+                        color: colors.textSecondary,
                       ),
+                      filled: true,
+                      fillColor: colors.surfaceSecondary,
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 14,
@@ -976,11 +1133,15 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                       ),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24),
-                        borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                        borderSide: BorderSide(color: colors.border),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(24),
+                        borderSide: BorderSide(color: colors.border),
                       ),
                       focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(24),
-                        borderSide: const BorderSide(color: _primaryColor),
+                        borderSide: BorderSide(color: colors.accent),
                       ),
                     ),
                     maxLines: null,
@@ -992,24 +1153,21 @@ class _CommentsBottomSheetState extends State<CommentsBottomSheet> {
                 Consumer<CommentViewModel>(
                   builder: (context, commentVm, _) {
                     if (commentVm.isSubmitting) {
-                      return const Padding(
-                        padding: EdgeInsets.all(12),
+                      return Padding(
+                        padding: const EdgeInsets.all(12),
                         child: SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: _primaryColor,
+                            color: colors.accent,
                           ),
                         ),
                       );
                     }
 
                     return IconButton(
-                      icon: const Icon(
-                        Icons.send_rounded,
-                        color: _primaryColor,
-                      ),
+                      icon: Icon(Icons.send_rounded, color: colors.accent),
                       onPressed: _submitComment,
                     );
                   },

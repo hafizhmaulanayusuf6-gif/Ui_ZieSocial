@@ -3,10 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/viewmodel/story_viewmodel.dart';
-
-const _primaryColor = Color(0xFF4F46E5);
 
 class CreateStoryView extends StatefulWidget {
   final File initialImage;
@@ -116,6 +115,7 @@ class _CreateStoryViewState extends State<CreateStoryView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final isUploading = context.watch<StoryViewModel>().isUploading;
 
     return Scaffold(
@@ -214,6 +214,8 @@ class _CreateStoryViewState extends State<CreateStoryView> {
                             fontSize: 14,
                           ),
                           border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
                           isDense: true,
                           contentPadding: EdgeInsets.symmetric(vertical: 12),
                         ),
@@ -227,8 +229,8 @@ class _CreateStoryViewState extends State<CreateStoryView> {
                     child: Container(
                       width: 48,
                       height: 48,
-                      decoration: const BoxDecoration(
-                        color: _primaryColor,
+                      decoration: BoxDecoration(
+                        color: colors.accentButton,
                         shape: BoxShape.circle,
                       ),
                       child: isUploading
@@ -259,17 +261,17 @@ class _CreateStoryViewState extends State<CreateStoryView> {
             if (isUploading)
               Container(
                 color: Colors.black45,
-                child: const Center(
+                child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       CircularProgressIndicator(
                         valueColor: AlwaysStoppedAnimation<Color>(
-                          _primaryColor,
+                          colors.accent,
                         ),
                       ),
-                      SizedBox(height: 16),
-                      Text(
+                      const SizedBox(height: 16),
+                      const Text(
                         'Mengunggah Story...',
                         style: TextStyle(
                           color: Colors.white,

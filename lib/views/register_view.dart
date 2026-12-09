@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/viewmodel/register_viewmodel.dart';
 import 'package:ziesocial/widget/auth_components.dart';
 
@@ -133,214 +135,225 @@ class _RegisterViewState extends State<RegisterView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final isLoading = context.watch<RegisterViewmodel>().isLoading;
 
-    return Scaffold(
-      backgroundColor: ZieAuthColors.background,
-      body: SafeArea(
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            return SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: (constraints.maxHeight - 36).clamp(
-                    0.0,
-                    double.infinity,
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: colors.isDark
+          ? SystemUiOverlayStyle.light
+          : SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: colors.isDark ? colors.pageBackground : colors.surface,
+        body: SafeArea(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              return SingleChildScrollView(
+                keyboardDismissBehavior:
+                    ScrollViewKeyboardDismissBehavior.onDrag,
+                padding: const EdgeInsets.fromLTRB(24, 12, 24, 24),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(
+                    minHeight: (constraints.maxHeight - 36).clamp(
+                      0.0,
+                      double.infinity,
+                    ),
                   ),
-                ),
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 420),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Align(
-                          alignment: Alignment.centerLeft,
-                          child: IconButton(
-                            onPressed: isLoading
-                                ? null
-                                : () => Navigator.pop(context),
-                            constraints: const BoxConstraints(
-                              minWidth: 48,
-                              minHeight: 48,
-                            ),
-                            tooltip: 'Kembali',
-                            icon: const Icon(
-                              Icons.arrow_back_rounded,
-                              color: ZieAuthColors.textPrimary,
-                              size: 22,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-
-                        const Text(
-                          'Create Account',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.w700,
-                            color: ZieAuthColors.textPrimary,
-                            letterSpacing: -0.4,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        const Text(
-                          'Fill your information below or register\nwith your social account.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w400,
-                            color: ZieAuthColors.textSecondary,
-                            height: 1.45,
-                          ),
-                        ),
-                        const SizedBox(height: 28),
-
-                        AuthTextField(
-                          controller: _nameController,
-                          label: 'Name',
-                          hintText: 'John Doe',
-                          prefixIcon: Icons.person_outline_rounded,
-                          textInputAction: TextInputAction.next,
-                          enabled: !isLoading,
-                          errorText: _nameError,
-                          onChanged: (_) {
-                            if (_nameError != null) {
-                              setState(() => _nameError = null);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        AuthTextField(
-                          controller: _usernameController,
-                          label: 'Username',
-                          hintText: 'johndoe',
-                          prefixIcon: Icons.alternate_email_rounded,
-                          textInputAction: TextInputAction.next,
-                          enabled: !isLoading,
-                          errorText: _usernameError,
-                          onChanged: (_) {
-                            if (_usernameError != null) {
-                              setState(() => _usernameError = null);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        AuthTextField(
-                          controller: _emailController,
-                          label: 'Email',
-                          hintText: 'example@gmail.com',
-                          prefixIcon: Icons.mail_outline_rounded,
-                          keyboardType: TextInputType.emailAddress,
-                          textInputAction: TextInputAction.next,
-                          enabled: !isLoading,
-                          errorText: _emailError,
-                          onChanged: (_) {
-                            if (_emailError != null) {
-                              setState(() => _emailError = null);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        AuthTextField(
-                          controller: _passwordController,
-                          label: 'Password',
-                          hintText: '••••••••••••',
-                          prefixIcon: Icons.lock_outline_rounded,
-                          isPassword: true,
-                          textInputAction: TextInputAction.next,
-                          enabled: !isLoading,
-                          errorText: _passwordError,
-                          onChanged: (_) {
-                            if (_passwordError != null) {
-                              setState(() => _passwordError = null);
-                            }
-                          },
-                        ),
-                        const SizedBox(height: 16),
-
-                        AuthTextField(
-                          controller: _confirmPasswordController,
-                          label: 'Confirm Password',
-                          hintText: '••••••••••••',
-                          prefixIcon: Icons.lock_outline_rounded,
-                          isPassword: true,
-                          textInputAction: TextInputAction.done,
-                          enabled: !isLoading,
-                          errorText: _confirmPasswordError,
-                          onChanged: (_) {
-                            if (_confirmPasswordError != null) {
-                              setState(() => _confirmPasswordError = null);
-                            }
-                          },
-                          onSubmitted: (_) {
-                            if (!isLoading) _register();
-                          },
-                        ),
-                        const SizedBox(height: 24),
-
-                        AuthPrimaryButton(
-                          label: 'Sign Up',
-                          onPressed: _register,
-                          isLoading: isLoading,
-                        ),
-                        const SizedBox(height: 24),
-
-                        const AuthDivider(text: 'Or sign up with'),
-                        const SizedBox(height: 20),
-
-                        AuthGoogleButton(
-                          onPressed: isLoading ? null : _onGoogleSignUpPressed,
-                        ),
-                        const SizedBox(height: 24),
-
-                        Center(
-                          child: TextButton(
-                            onPressed: isLoading
-                                ? null
-                                : () => Navigator.pop(context),
-                            style: TextButton.styleFrom(
-                              minimumSize: const Size(48, 48),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: IconButton(
+                              onPressed: isLoading
+                                  ? null
+                                  : () => Navigator.pop(context),
+                              constraints: const BoxConstraints(
+                                minWidth: 48,
+                                minHeight: 48,
+                              ),
+                              tooltip: 'Kembali',
+                              icon: Icon(
+                                Icons.arrow_back_rounded,
+                                color: colors.textPrimary,
+                                size: 22,
                               ),
                             ),
-                            child: RichText(
-                              textAlign: TextAlign.center,
-                              text: const TextSpan(
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: ZieAuthColors.textSecondary,
+                          ),
+                          const SizedBox(height: 8),
+
+                          Text(
+                            'Create Account',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Fill your information below or register\nwith your social account.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w400,
+                              color: colors.textSecondary,
+                              height: 1.45,
+                            ),
+                          ),
+                          const SizedBox(height: 28),
+
+                          AuthTextField(
+                            controller: _nameController,
+                            label: 'Name',
+                            hintText: 'John Doe',
+                            prefixIcon: Icons.person_outline_rounded,
+                            textInputAction: TextInputAction.next,
+                            enabled: !isLoading,
+                            errorText: _nameError,
+                            onChanged: (_) {
+                              if (_nameError != null) {
+                                setState(() => _nameError = null);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 16),
+
+                          AuthTextField(
+                            controller: _usernameController,
+                            label: 'Username',
+                            hintText: 'johndoe',
+                            prefixIcon: Icons.alternate_email_rounded,
+                            textInputAction: TextInputAction.next,
+                            enabled: !isLoading,
+                            errorText: _usernameError,
+                            onChanged: (_) {
+                              if (_usernameError != null) {
+                                setState(() => _usernameError = null);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 16),
+
+                          AuthTextField(
+                            controller: _emailController,
+                            label: 'Email',
+                            hintText: 'example@gmail.com',
+                            prefixIcon: Icons.mail_outline_rounded,
+                            keyboardType: TextInputType.emailAddress,
+                            textInputAction: TextInputAction.next,
+                            enabled: !isLoading,
+                            errorText: _emailError,
+                            onChanged: (_) {
+                              if (_emailError != null) {
+                                setState(() => _emailError = null);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 16),
+
+                          AuthTextField(
+                            controller: _passwordController,
+                            label: 'Password',
+                            hintText: '••••••••••••',
+                            prefixIcon: Icons.lock_outline_rounded,
+                            isPassword: true,
+                            textInputAction: TextInputAction.next,
+                            enabled: !isLoading,
+                            errorText: _passwordError,
+                            onChanged: (_) {
+                              if (_passwordError != null) {
+                                setState(() => _passwordError = null);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 16),
+
+                          AuthTextField(
+                            controller: _confirmPasswordController,
+                            label: 'Confirm Password',
+                            hintText: '••••••••••••',
+                            prefixIcon: Icons.lock_outline_rounded,
+                            isPassword: true,
+                            textInputAction: TextInputAction.done,
+                            enabled: !isLoading,
+                            errorText: _confirmPasswordError,
+                            onChanged: (_) {
+                              if (_confirmPasswordError != null) {
+                                setState(() => _confirmPasswordError = null);
+                              }
+                            },
+                            onSubmitted: (_) {
+                              if (!isLoading) _register();
+                            },
+                          ),
+                          const SizedBox(height: 24),
+
+                          AuthPrimaryButton(
+                            label: 'Sign Up',
+                            onPressed: _register,
+                            isLoading: isLoading,
+                          ),
+                          const SizedBox(height: 24),
+
+                          const AuthDivider(text: 'Or sign up with'),
+                          const SizedBox(height: 20),
+
+                          AuthGoogleButton(
+                            onPressed: isLoading
+                                ? null
+                                : _onGoogleSignUpPressed,
+                          ),
+                          const SizedBox(height: 24),
+
+                          Center(
+                            child: TextButton(
+                              onPressed: isLoading
+                                  ? null
+                                  : () => Navigator.pop(context),
+                              style: TextButton.styleFrom(
+                                minimumSize: const Size(48, 48),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
                                 ),
-                                children: [
-                                  TextSpan(text: 'Already have an account? '),
-                                  TextSpan(
-                                    text: 'Sign In',
-                                    style: TextStyle(
-                                      color: ZieAuthColors.primary,
-                                      fontWeight: FontWeight.w600,
-                                      decoration: TextDecoration.underline,
-                                      decorationColor: ZieAuthColors.primary,
-                                    ),
+                              ),
+                              child: RichText(
+                                textAlign: TextAlign.center,
+                                text: TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: colors.textSecondary,
                                   ),
-                                ],
+                                  children: [
+                                    const TextSpan(
+                                      text: 'Already have an account? ',
+                                    ),
+                                    TextSpan(
+                                      text: 'Sign In',
+                                      style: TextStyle(
+                                        color: colors.accent,
+                                        fontWeight: FontWeight.w600,
+                                        decoration: TextDecoration.underline,
+                                        decorationColor: colors.accent,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            );
-          },
+              );
+            },
+          ),
         ),
       ),
     );

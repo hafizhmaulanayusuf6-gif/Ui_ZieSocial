@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:ziesocial/model/call_model.dart';
 import 'package:ziesocial/viewmodel/call_viewmodel.dart';
 import 'package:ziesocial/views/call_screen.dart';
+import 'package:ziesocial/widget/motion_widgets.dart';
 
 class GlobalCallOverlay extends StatefulWidget {
   final Widget child;
@@ -88,31 +89,44 @@ class _GlobalCallOverlayState extends State<GlobalCallOverlay>
     return Stack(
       children: [
         widget.child,
-        Consumer<CallViewModel>(
-          builder: (context, callVm, _) {
-            final error = callVm.errorMessage;
-            if (callVm.uiState == CallUiState.idle) {
+        Selector<
+          CallViewModel,
+          ({
+            CallUiState uiState,
+            CallSessionModel? activeCall,
+            String? errorMessage,
+          })
+        >(
+          selector: (_, vm) => (
+            uiState: vm.uiState,
+            activeCall: vm.activeCall,
+            errorMessage: vm.errorMessage,
+          ),
+          builder: (context, data, _) {
+            final callVm = context.read<CallViewModel>();
+            final error = data.errorMessage;
+            if (data.uiState == CallUiState.idle) {
               if (error != null && error.isNotEmpty) {
                 _scheduleErrorFeedback(callVm, error);
               }
               return const SizedBox.shrink();
             }
 
-            if (callVm.uiState == CallUiState.incoming &&
-                callVm.activeCall != null) {
+            if (data.uiState == CallUiState.incoming &&
+                data.activeCall != null) {
               return Positioned.fill(
                 child: _IncomingCallOverlay(
-                  call: callVm.activeCall!,
+                  call: data.activeCall!,
                   onAccept: callVm.acceptIncomingCall,
                   onReject: callVm.rejectIncomingCall,
                 ),
               );
             }
 
-            if ((callVm.uiState == CallUiState.outgoing ||
-                    callVm.uiState == CallUiState.connecting ||
-                    callVm.uiState == CallUiState.active) &&
-                callVm.activeCall != null) {
+            if ((data.uiState == CallUiState.outgoing ||
+                    data.uiState == CallUiState.connecting ||
+                    data.uiState == CallUiState.active) &&
+                data.activeCall != null) {
               return const Positioned.fill(child: CallScreen());
             }
 
@@ -197,32 +211,36 @@ class _IncomingCallOverlay extends StatelessWidget {
                   ),
                 ),
                 const Spacer(),
-                Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFF818CF8).withValues(alpha: 0.5),
-                      width: 3,
+                PulseRippleAvatar(
+                  radius: 56,
+                  color: const Color(0xFF818CF8),
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: const Color(0xFF818CF8).withValues(alpha: 0.5),
+                        width: 3,
+                      ),
                     ),
-                  ),
-                  child: CircleAvatar(
-                    radius: 56,
-                    backgroundColor: const Color(0xFF312E81),
-                    backgroundImage: hasAvatar
-                        ? NetworkImage(call.peerAvatarUrl)
-                        : null,
-                    onBackgroundImageError: hasAvatar ? (_, _) {} : null,
-                    child: !hasAvatar
-                        ? Text(
-                            _initialForName(call.peerName),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 36,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          )
-                        : null,
+                    child: CircleAvatar(
+                      radius: 56,
+                      backgroundColor: const Color(0xFF312E81),
+                      backgroundImage: hasAvatar
+                          ? NetworkImage(call.peerAvatarUrl)
+                          : null,
+                      onBackgroundImageError: hasAvatar ? (_, _) {} : null,
+                      child: !hasAvatar
+                          ? Text(
+                              _initialForName(call.peerName),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 36,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            )
+                          : null,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 22),
@@ -297,16 +315,17 @@ class _IncomingActionButton extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: 68,
-          height: 68,
-          child: Material(
-            color: color,
-            shape: const CircleBorder(),
-            elevation: 4,
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onPressed,
+        ScaleTap(
+          onTap: onPressed,
+          mediumHaptic: true,
+          child: SizedBox(
+            width: 68,
+            height: 68,
+            child: Material(
+              color: color,
+              shape: const CircleBorder(),
+              elevation: 4,
+              clipBehavior: Clip.antiAlias,
               child: Icon(icon, color: Colors.white, size: 32),
             ),
           ),

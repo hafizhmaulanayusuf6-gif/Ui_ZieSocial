@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
 import 'package:ziesocial/viewmodel/login_viewmodel.dart';
 import 'package:ziesocial/views/chat_detail_view.dart';
+import 'package:ziesocial/widget/motion_widgets.dart';
 
 class ConversationsView extends StatefulWidget {
   final bool isTab;
@@ -72,18 +74,19 @@ class _ConversationsViewState extends State<ConversationsView>
 
   @override
   Widget build(BuildContext context) {
-    const primaryColor = Color(0xFF6C5CE7);
+    final colors = AppColors.of(context);
+    final primaryColor = colors.chatAccent;
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: colors.isDark ? colors.pageBackground : colors.surface,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: colors.surface,
         elevation: 0.5,
         automaticallyImplyLeading: !widget.isTab,
-        title: const Text(
+        title: Text(
           'Pesan',
           style: TextStyle(
-            color: Colors.black87,
+            color: colors.textPrimary,
             fontWeight: FontWeight.w700,
             fontSize: 20,
           ),
@@ -91,14 +94,14 @@ class _ConversationsViewState extends State<ConversationsView>
         leading: widget.isTab
             ? null
             : IconButton(
-                icon: const Icon(Icons.arrow_back, color: Colors.black87),
+                icon: Icon(Icons.arrow_back, color: colors.textPrimary),
                 onPressed: () => Navigator.pop(context),
               ),
       ),
       body: Consumer<ChatViewModel>(
         builder: (context, vm, _) {
           if (vm.isLoadingConversations && vm.conversations.isEmpty) {
-            return const Center(child: CircularProgressIndicator());
+            return const _ConversationsSkeleton();
           }
 
           if (vm.conversationsError != null && vm.conversations.isEmpty) {
@@ -109,20 +112,37 @@ class _ConversationsViewState extends State<ConversationsView>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Icon(
-                      Icons.error_outline,
+                      Icons.wifi_off_rounded,
                       size: 48,
                       color: Colors.redAccent,
                     ),
                     const SizedBox(height: 12),
                     Text(
+                      'Gagal memuat percakapan',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
                       vm.conversationsError!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.black54),
+                      style: TextStyle(color: colors.textSecondary),
                     ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
+                    const SizedBox(height: 16),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: colors.accentButton,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
                       onPressed: _refresh,
-                      child: const Text('Coba Lagi'),
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                      label: const Text('Muat Ulang'),
                     ),
                   ],
                 ),
@@ -146,32 +166,33 @@ class _ConversationsViewState extends State<ConversationsView>
                           children: [
                             Container(
                               padding: const EdgeInsets.all(20),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFF1F2F6),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceSecondary,
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.chat_bubble_outline_rounded,
                                 size: 48,
-                                color: primaryColor,
+                                color: colors.accent,
                               ),
                             ),
                             const SizedBox(height: 16),
-                            const Text(
-                              'Belum Ada Pesan',
+                            Text(
+                              'Belum ada percakapan',
                               style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.black87,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                color: colors.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 8),
-                            const Text(
-                              'Cari pengguna dan kirim pesan melalui halaman profil mereka.',
+                            Text(
+                              'Cari pengguna lalu kirim pesan dari halaman profil mereka.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 13,
-                                color: Colors.black54,
+                                color: colors.textSecondary,
+                                height: 1.4,
                               ),
                             ),
                           ],
@@ -191,11 +212,8 @@ class _ConversationsViewState extends State<ConversationsView>
                   ? const EdgeInsets.only(bottom: 92)
                   : EdgeInsets.zero,
               itemCount: vm.conversations.length,
-              separatorBuilder: (_, _) => const Divider(
-                height: 1,
-                indent: 72,
-                color: Color(0xFFF1F2F6),
-              ),
+              separatorBuilder: (_, _) =>
+                  Divider(height: 1, indent: 72, color: colors.dividerSubtle),
               itemBuilder: (context, index) {
                 final conv = vm.conversations[index];
                 final peer = conv.peer;
@@ -212,7 +230,7 @@ class _ConversationsViewState extends State<ConversationsView>
                     children: [
                       CircleAvatar(
                         radius: 24,
-                        backgroundColor: const Color(0xFFE2E8F0),
+                        backgroundColor: colors.avatarBg,
                         backgroundImage:
                             peer.avatar != null && peer.avatar!.isNotEmpty
                             ? NetworkImage(
@@ -226,9 +244,9 @@ class _ConversationsViewState extends State<ConversationsView>
                                     : (peer.username.isNotEmpty
                                           ? peer.username[0].toUpperCase()
                                           : '?'),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.bold,
-                                  color: primaryColor,
+                                  color: colors.accent,
                                   fontSize: 18,
                                 ),
                               )
@@ -245,7 +263,9 @@ class _ConversationsViewState extends State<ConversationsView>
                               color: const Color(0xFF10B981),
                               shape: BoxShape.circle,
                               border: Border.all(
-                                color: Colors.white,
+                                color: colors.isDark
+                                    ? colors.pageBackground
+                                    : colors.surface,
                                 width: 2.5,
                               ),
                             ),
@@ -264,9 +284,10 @@ class _ConversationsViewState extends State<ConversationsView>
                                 peer.name.isNotEmpty
                                     ? peer.name
                                     : peer.username,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontWeight: FontWeight.w600,
                                   fontSize: 15,
+                                  color: colors.textPrimary,
                                 ),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -280,15 +301,15 @@ class _ConversationsViewState extends State<ConversationsView>
                                   vertical: 1.5,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: const Color(0xFFE8F5E9),
+                                  color: colors.onlineBadgeBg,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'Online',
                                   style: TextStyle(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w600,
-                                    color: Color(0xFF2E7D32),
+                                    color: colors.onlineBadgeText,
                                   ),
                                 ),
                               ),
@@ -298,9 +319,9 @@ class _ConversationsViewState extends State<ConversationsView>
                       ),
                       Text(
                         _formatTime(conv.lastMessageTime),
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 11,
-                          color: Colors.grey,
+                          color: colors.textSecondary,
                         ),
                       ),
                     ],
@@ -309,16 +330,27 @@ class _ConversationsViewState extends State<ConversationsView>
                     children: [
                       Expanded(
                         child: isTyping
-                            ? const Text(
-                                'Mengetik...',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  color: primaryColor,
-                                  fontWeight: FontWeight.w500,
-                                  fontStyle: FontStyle.italic,
-                                ),
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    'Mengetik',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      color: colors.accent,
+                                      fontWeight: FontWeight.w500,
+                                      fontStyle: FontStyle.italic,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  AnimatedTypingDots(
+                                    color: colors.accent,
+                                    dotSize: 4,
+                                    spacing: 2.5,
+                                  ),
+                                ],
                               )
                             : Text(
                                 conv.lastMessage ?? 'Memulai percakapan',
@@ -330,10 +362,8 @@ class _ConversationsViewState extends State<ConversationsView>
                                       ? FontWeight.w600
                                       : FontWeight.normal,
                                   color: conv.unreadCount > 0
-                                      ? Colors.black87
-                                      : (conv.lastMessage != null
-                                            ? Colors.black54
-                                            : Colors.grey),
+                                      ? colors.textPrimary
+                                      : colors.textSecondary,
                                 ),
                               ),
                       ),
@@ -383,6 +413,56 @@ class _ConversationsViewState extends State<ConversationsView>
                   },
                 );
               },
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ConversationsSkeleton extends StatelessWidget {
+  const _ConversationsSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
+    return AppShimmer(
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: 6,
+        separatorBuilder: (_, _) =>
+            Divider(height: 1, indent: 72, color: colors.dividerSubtle),
+        itemBuilder: (context, index) {
+          return const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                ShimmerBox(width: 48, height: 48, isCircle: true),
+                SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ShimmerBox(
+                              width: 130,
+                              height: 13,
+                              borderRadius: 6,
+                            ),
+                          ),
+                          SizedBox(width: 24),
+                          ShimmerBox(width: 34, height: 10, borderRadius: 5),
+                        ],
+                      ),
+                      SizedBox(height: 8),
+                      ShimmerBox(width: 190, height: 11, borderRadius: 5),
+                    ],
+                  ),
+                ),
+              ],
             ),
           );
         },

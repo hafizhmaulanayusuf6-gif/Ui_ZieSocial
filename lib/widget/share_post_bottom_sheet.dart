@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/model/chat_model.dart';
 import 'package:ziesocial/model/post_model.dart';
 import 'package:ziesocial/model/reel_model.dart';
@@ -68,8 +69,6 @@ class SharePostBottomSheet extends StatefulWidget {
 }
 
 class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
-  static const Color _primaryColor = Color(0xFF4F46E5);
-
   bool get _isReel => widget.reel != null;
   String get _targetUsername =>
       widget.reel?.username ?? widget.post?.username ?? 'Pengguna';
@@ -169,6 +168,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     final maxHeight = MediaQuery.of(context).size.height * 0.78;
 
@@ -184,9 +184,11 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
             padding: EdgeInsets.only(bottom: bottomInset),
             child: Container(
               constraints: BoxConstraints(maxHeight: maxHeight),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              decoration: BoxDecoration(
+                color: colors.surface,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
               ),
               child: SafeArea(
                 top: false,
@@ -198,7 +200,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                       width: 38,
                       height: 4,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFD1D5DB),
+                        color: colors.handleBar,
                         borderRadius: BorderRadius.circular(2),
                       ),
                     ),
@@ -216,10 +218,10 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                                         _submitError = null;
                                       });
                                     },
-                              icon: const Icon(
+                              icon: Icon(
                                 Icons.arrow_back_rounded,
                                 size: 20,
-                                color: Color(0xFF1F2937),
+                                color: colors.textPrimary,
                               ),
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(
@@ -237,10 +239,10 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                                   : (_isReel
                                         ? 'Kirim Reel'
                                         : 'Kirim Postingan'),
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF1F2937),
+                                color: colors.textPrimary,
                               ),
                             ),
                           ),
@@ -248,22 +250,23 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                             onPressed: isBusy
                                 ? null
                                 : () => Navigator.pop(context),
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.close_rounded,
                               size: 20,
-                              color: Colors.black54,
+                              color: colors.textSecondary,
                             ),
                             tooltip: 'Tutup',
                           ),
                         ],
                       ),
                     ),
-                    const Divider(height: 1, color: Color(0xFFEDEEF2)),
+                    Divider(height: 1, color: colors.dividerSubtle),
                     if (_selectedRecipient == null)
-                      Flexible(child: _buildRecipientPicker(chatVm))
+                      Flexible(child: _buildRecipientPicker(colors, chatVm))
                     else
                       Flexible(
                         child: _buildConfirmAndNoteStep(
+                          colors: colors,
                           recipient: _selectedRecipient!,
                           isBusy: isBusy,
                         ),
@@ -278,7 +281,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
     );
   }
 
-  Widget _buildRecipientPicker(ChatViewModel chatVm) {
+  Widget _buildRecipientPicker(AppColorPalette colors, ChatViewModel chatVm) {
     final query = _searchController.text.trim();
     final lowerQuery = query.toLowerCase();
 
@@ -290,32 +293,35 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFFF1F2F6),
+              color: colors.surfaceSecondary,
               borderRadius: BorderRadius.circular(24),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             child: TextField(
               controller: _searchController,
+              style: TextStyle(color: colors.textPrimary, fontSize: 14),
               onChanged: _onSearchChanged,
               textInputAction: TextInputAction.search,
               decoration: InputDecoration(
-                icon: const Icon(
+                icon: Icon(
                   Icons.search_rounded,
                   size: 20,
-                  color: Colors.black45,
+                  color: colors.textSecondary,
                 ),
                 hintText: 'Cari percakapan atau pengguna...',
-                hintStyle: const TextStyle(
+                hintStyle: TextStyle(
                   fontSize: 13.5,
-                  color: Colors.black45,
+                  color: colors.textSecondary,
                 ),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 suffixIcon: query.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.close_rounded,
                           size: 18,
-                          color: Colors.black45,
+                          color: colors.textSecondary,
                         ),
                         onPressed: _clearSearchInput,
                       )
@@ -328,7 +334,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
           child: Consumer<SearchViewModel>(
             builder: (context, searchVm, _) {
               if (query.isEmpty) {
-                return _buildConversationsList(chatVm);
+                return _buildConversationsList(colors, chatVm);
               }
 
               // Filter percakapan lokal + hasil pencarian akun
@@ -351,10 +357,10 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
               if (searchVm.isLoading &&
                   matchedConversations.isEmpty &&
                   filteredSearchUsers.isEmpty) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 36),
+                return Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 36),
                   child: Center(
-                    child: CircularProgressIndicator(color: _primaryColor),
+                    child: CircularProgressIndicator(color: colors.accent),
                   ),
                 );
               }
@@ -363,6 +369,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                   matchedConversations.isEmpty &&
                   filteredSearchUsers.isEmpty) {
                 return _buildStateMessage(
+                  colors: colors,
                   icon: Icons.error_outline_rounded,
                   iconColor: Colors.redAccent,
                   title: 'Gagal mencari pengguna',
@@ -377,6 +384,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
 
               if (matchedConversations.isEmpty && filteredSearchUsers.isEmpty) {
                 return _buildStateMessage(
+                  colors: colors,
                   icon: Icons.person_search_rounded,
                   title: 'Pengguna tidak ditemukan',
                   subtitle: 'Coba kata kunci nama atau username lain.',
@@ -388,30 +396,33 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                 padding: const EdgeInsets.only(bottom: 12),
                 children: [
                   if (matchedConversations.isNotEmpty) ...[
-                    _buildSectionLabel('Percakapan'),
+                    _buildSectionLabel(colors, 'Percakapan'),
                     ...matchedConversations.map(
                       (conv) => _buildRecipientTile(
+                        colors,
                         _ShareRecipient.fromConversation(conv),
                       ),
                     ),
                   ],
                   if (filteredSearchUsers.isNotEmpty) ...[
-                    _buildSectionLabel('Pengguna'),
+                    _buildSectionLabel(colors, 'Pengguna'),
                     ...filteredSearchUsers.map(
-                      (user) =>
-                          _buildRecipientTile(_ShareRecipient.fromUser(user)),
+                      (user) => _buildRecipientTile(
+                        colors,
+                        _ShareRecipient.fromUser(user),
+                      ),
                     ),
                   ],
                   if (searchVm.isLoading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 12),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Center(
                         child: SizedBox(
                           width: 20,
                           height: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: _primaryColor,
+                            color: colors.accent,
                           ),
                         ),
                       ),
@@ -425,16 +436,17 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
     );
   }
 
-  Widget _buildConversationsList(ChatViewModel chatVm) {
+  Widget _buildConversationsList(AppColorPalette colors, ChatViewModel chatVm) {
     if (chatVm.isLoadingConversations && chatVm.conversations.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.symmetric(vertical: 36),
-        child: Center(child: CircularProgressIndicator(color: _primaryColor)),
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 36),
+        child: Center(child: CircularProgressIndicator(color: colors.accent)),
       );
     }
 
     if (chatVm.conversationsError != null && chatVm.conversations.isEmpty) {
       return _buildStateMessage(
+        colors: colors,
         icon: Icons.error_outline_rounded,
         iconColor: Colors.redAccent,
         title: 'Gagal memuat percakapan',
@@ -446,6 +458,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
 
     if (chatVm.conversations.isEmpty) {
       return _buildStateMessage(
+        colors: colors,
         icon: Icons.chat_bubble_outline_rounded,
         title: 'Belum ada percakapan',
         subtitle: 'Cari nama atau username di atas untuk memilih penerima.',
@@ -458,29 +471,35 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
       itemCount: chatVm.conversations.length + 1,
       itemBuilder: (context, index) {
         if (index == 0) {
-          return _buildSectionLabel('Percakapan Terbaru');
+          return _buildSectionLabel(colors, 'Percakapan Terbaru');
         }
         final conv = chatVm.conversations[index - 1];
-        return _buildRecipientTile(_ShareRecipient.fromConversation(conv));
+        return _buildRecipientTile(
+          colors,
+          _ShareRecipient.fromConversation(conv),
+        );
       },
     );
   }
 
-  Widget _buildSectionLabel(String label) {
+  Widget _buildSectionLabel(AppColorPalette colors, String label) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
       child: Text(
         label,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 12,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF6B7280),
+          color: colors.textSecondary,
         ),
       ),
     );
   }
 
-  Widget _buildRecipientTile(_ShareRecipient recipient) {
+  Widget _buildRecipientTile(
+    AppColorPalette colors,
+    _ShareRecipient recipient,
+  ) {
     final initial = recipient.displayName.isNotEmpty
         ? recipient.displayName
               .replaceFirst('@', '')
@@ -492,16 +511,16 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       leading: CircleAvatar(
         radius: 21,
-        backgroundColor: const Color(0xFFE2E8F0),
+        backgroundColor: colors.avatarBg,
         backgroundImage: recipient.avatarUrl.isNotEmpty
             ? NetworkImage(recipient.avatarUrl)
             : null,
         child: recipient.avatarUrl.isEmpty
             ? Text(
                 initial,
-                style: const TextStyle(
+                style: TextStyle(
                   fontWeight: FontWeight.w700,
-                  color: _primaryColor,
+                  color: colors.accent,
                   fontSize: 15,
                 ),
               )
@@ -509,23 +528,23 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
       ),
       title: Text(
         recipient.displayName,
-        style: const TextStyle(
+        style: TextStyle(
           fontSize: 14.5,
           fontWeight: FontWeight.w600,
-          color: Color(0xFF1F2937),
+          color: colors.textPrimary,
         ),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
       subtitle: Text(
         '@${recipient.username}',
-        style: const TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+        style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.chevron_right_rounded,
-        color: Colors.black38,
+        color: colors.textSecondary,
         size: 20,
       ),
       onTap: () {
@@ -539,6 +558,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
   }
 
   Widget _buildConfirmAndNoteStep({
+    required AppColorPalette colors,
     required _ShareRecipient recipient,
     required bool isBusy,
   }) {
@@ -559,24 +579,24 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: const Color(0xFFF8F9FC),
+              color: colors.surfaceSecondary,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
+              border: Border.all(color: colors.border),
             ),
             child: Row(
               children: [
                 CircleAvatar(
                   radius: 18,
-                  backgroundColor: const Color(0xFFE2E8F0),
+                  backgroundColor: colors.avatarBg,
                   backgroundImage: recipient.avatarUrl.isNotEmpty
                       ? NetworkImage(recipient.avatarUrl)
                       : null,
                   child: recipient.avatarUrl.isEmpty
                       ? Text(
                           initial,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontWeight: FontWeight.w700,
-                            color: _primaryColor,
+                            color: colors.accent,
                             fontSize: 14,
                           ),
                         )
@@ -589,19 +609,19 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                     children: [
                       Text(
                         recipient.displayName,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1F2937),
+                          color: colors.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                       Text(
                         '@${recipient.username}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF6B7280),
+                          color: colors.textSecondary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -629,9 +649,9 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: const Color(0xFFF4F5F9),
+              color: colors.surfaceSecondary,
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0xFFE5E7EB)),
+              border: Border.all(color: colors.border),
             ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -647,14 +667,14 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                       errorBuilder: (_, _, _) => Container(
                         width: 56,
                         height: 56,
-                        color: const Color(0xFFE5E7EB),
+                        color: colors.avatarBg,
                         alignment: Alignment.center,
                         child: Icon(
                           _isReel
                               ? Icons.movie_creation_outlined
                               : Icons.image_not_supported_outlined,
                           size: 20,
-                          color: Colors.black38,
+                          color: colors.textSecondary,
                         ),
                       ),
                     ),
@@ -666,7 +686,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                     decoration: BoxDecoration(
                       color: _isReel
                           ? const Color(0xFF1F2937)
-                          : const Color(0xFFE5E7EB),
+                          : colors.avatarBg,
                       borderRadius: BorderRadius.circular(8),
                     ),
                     alignment: Alignment.center,
@@ -675,7 +695,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                           ? Icons.play_circle_outline_rounded
                           : Icons.article_outlined,
                       size: 24,
-                      color: _isReel ? Colors.white : Colors.black45,
+                      color: _isReel ? Colors.white : colors.textSecondary,
                     ),
                   ),
                 const SizedBox(width: 10),
@@ -685,10 +705,10 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                     children: [
                       Text(
                         '@$_targetUsername',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
-                          color: Color(0xFF1F2937),
+                          color: colors.textPrimary,
                         ),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -703,8 +723,8 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
                         style: TextStyle(
                           fontSize: 12.5,
                           color: _targetCaption.trim().isNotEmpty
-                              ? const Color(0xFF4B5563)
-                              : Colors.black38,
+                              ? colors.textBody
+                              : colors.textSecondary,
                           fontStyle: _targetCaption.trim().isNotEmpty
                               ? FontStyle.normal
                               : FontStyle.italic,
@@ -727,6 +747,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
             minLines: 1,
             maxLines: 3,
             maxLength: ChatViewModel.maxMessageLength,
+            style: TextStyle(color: colors.textPrimary, fontSize: 13.5),
             onChanged: (_) {
               if (_submitError != null) {
                 setState(() => _submitError = null);
@@ -734,25 +755,25 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
             },
             decoration: InputDecoration(
               hintText: 'Tambahkan catatan (opsional)...',
-              hintStyle: const TextStyle(fontSize: 13.5, color: Colors.black38),
+              hintStyle: TextStyle(fontSize: 13.5, color: colors.textSecondary),
               errorText: _submitError,
               filled: true,
-              fillColor: const Color(0xFFF8F9FC),
+              fillColor: colors.surfaceSecondary,
               contentPadding: const EdgeInsets.symmetric(
                 horizontal: 14,
                 vertical: 12,
               ),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                borderSide: BorderSide(color: colors.border),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
+                borderSide: BorderSide(color: colors.border),
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: _primaryColor, width: 1.5),
+                borderSide: BorderSide(color: colors.accent, width: 1.5),
               ),
             ),
           ),
@@ -777,7 +798,7 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
               Expanded(
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _primaryColor,
+                    backgroundColor: colors.accentButton,
                     foregroundColor: Colors.white,
                     minimumSize: const Size.fromHeight(44),
                     shape: RoundedRectangleBorder(
@@ -805,8 +826,9 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
   }
 
   Widget _buildStateMessage({
+    required AppColorPalette colors,
     required IconData icon,
-    Color iconColor = Colors.black26,
+    Color? iconColor,
     required String title,
     required String subtitle,
     String? actionLabel,
@@ -817,28 +839,28 @@ class _SharePostBottomSheetState extends State<SharePostBottomSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 42, color: iconColor),
+          Icon(icon, size: 42, color: iconColor ?? colors.textSecondary),
           const SizedBox(height: 10),
           Text(
             title,
             textAlign: TextAlign.center,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14.5,
               fontWeight: FontWeight.w700,
-              color: Color(0xFF1F2937),
+              color: colors.textPrimary,
             ),
           ),
           const SizedBox(height: 4),
           Text(
             subtitle,
             textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 12.5, color: Colors.black54),
+            style: TextStyle(fontSize: 12.5, color: colors.textSecondary),
           ),
           if (actionLabel != null && onAction != null) ...[
             const SizedBox(height: 12),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryColor,
+                backgroundColor: colors.accentButton,
                 foregroundColor: Colors.white,
               ),
               onPressed: onAction,

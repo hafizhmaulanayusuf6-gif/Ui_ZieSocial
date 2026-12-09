@@ -10,6 +10,8 @@ import 'package:ziesocial/core/network.dart';
 import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/user_model.dart';
 import 'package:ziesocial/viewmodel/call_viewmodel.dart';
+import 'package:ziesocial/viewmodel/explore_viewmodel.dart';
+import 'package:ziesocial/viewmodel/liked_viewmodel.dart';
 import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
 import 'package:ziesocial/viewmodel/reel_viewmodel.dart';
 
@@ -42,6 +44,25 @@ class LoginViewModel extends ChangeNotifier {
 
   void restoreSessionToken() {
     _syncAuthToken(_token);
+  }
+
+  Future<void> updateCurrentUser(UserModel updatedUser) async {
+    final current = _user;
+    if (current == null) {
+      _user = updatedUser;
+    } else {
+      _user = current.copyWith(
+        id: updatedUser.id.isNotEmpty ? updatedUser.id : current.id,
+        username: updatedUser.username.isNotEmpty
+            ? updatedUser.username
+            : current.username,
+        email: updatedUser.email.isNotEmpty ? updatedUser.email : current.email,
+        name: updatedUser.name,
+        avatar: updatedUser.avatar,
+        bio: updatedUser.bio,
+      );
+    }
+    notifyListeners();
   }
 
   Future<bool> login({required String email, required String password}) async {
@@ -164,6 +185,8 @@ class LoginViewModel extends ChangeNotifier {
     NotificationViewModel? notificationViewModel,
     ReelViewModel? reelViewModel,
     CallViewModel? callViewModel,
+    ExploreViewModel? exploreViewModel,
+    LikedViewModel? likedViewModel,
   }) async {
     final uid = int.tryParse(_user?.id ?? '0') ?? 0;
     final activeToken = _token;
@@ -198,6 +221,8 @@ class LoginViewModel extends ChangeNotifier {
     notificationViewModel?.clear();
     reelViewModel?.clear();
     callViewModel?.clear();
+    exploreViewModel?.clear();
+    likedViewModel?.clear();
     _user = null;
 
     notifyListeners();

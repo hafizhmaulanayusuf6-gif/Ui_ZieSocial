@@ -25,6 +25,7 @@ class ReelViewModel extends ChangeNotifier {
   String? _errorMessage;
 
   final Set<int> _likingReelIds = {};
+  final Set<int> _repostingReelIds = {};
   final Set<int> _viewedReelIds = {};
   final Map<int, List<ReelCommentModel>> _commentsByReel = {};
   final Set<int> _loadingCommentReelIds = {};
@@ -40,6 +41,8 @@ class ReelViewModel extends ChangeNotifier {
 
   bool isLoadingCommentsFor(int reelId) =>
       _loadingCommentReelIds.contains(reelId);
+
+  bool isReposting(int reelId) => _repostingReelIds.contains(reelId);
 
   List<ReelCommentModel> commentsFor(int reelId) =>
       _commentsByReel[reelId] ?? const [];
@@ -290,26 +293,31 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleLike(int reelId) async {
+  Future<Map<String, dynamic>?> toggleLike(
+    int reelId, {
+    ReelModel? fallbackReel,
+  }) async {
     if (reelId < 1 || _likingReelIds.contains(reelId) || !_hasAuthToken) {
-      return;
+      return null;
     }
 
     final index = _reels.indexWhere((r) => r.id == reelId);
-    if (index == -1) return;
+    if (index == -1 && fallbackReel == null) return null;
 
-    final previous = _reels[index];
+    final previous = index != -1 ? _reels[index] : fallbackReel!;
     final nextLiked = !previous.isLiked;
     final nextCount = nextLiked
         ? previous.likesCount + 1
         : (previous.likesCount > 0 ? previous.likesCount - 1 : 0);
 
     _likingReelIds.add(reelId);
-    _reels[index] = previous.copyWith(
-      isLiked: nextLiked,
-      likesCount: nextCount,
-    );
-    notifyListeners();
+    if (index != -1) {
+      _reels[index] = previous.copyWith(
+        isLiked: nextLiked,
+        likesCount: nextCount,
+      );
+      notifyListeners();
+    }
 
     try {
       final endpoint = nextLiked
@@ -317,19 +325,24 @@ class ReelViewModel extends ChangeNotifier {
           : ApiConstants.reelUnlike;
       final res = await _apiClient.post(endpoint, body: {'reel_id': reelId});
 
+      final serverLiked = res.containsKey('is_liked')
+          ? (res['is_liked'] == true ||
+                res['is_liked'] == 1 ||
+                res['is_liked'] == '1')
+          : nextLiked;
+      final serverCount =
+          int.tryParse('${res['like_count'] ?? ''}') ?? nextCount;
+
       final currentIdx = _reels.indexWhere((r) => r.id == reelId);
       if (currentIdx != -1) {
-        final serverLiked = res.containsKey('is_liked')
-            ? res['is_liked'] == true
-            : nextLiked;
-        final serverCount =
-            int.tryParse('${res['like_count'] ?? ''}') ?? nextCount;
         _reels[currentIdx] = _reels[currentIdx].copyWith(
           isLiked: serverLiked,
           likesCount: serverCount,
         );
         notifyListeners();
       }
+      _errorMessage = null;
+      return {'is_liked': serverLiked, 'like_count': serverCount};
     } catch (e) {
       final currentIdx = _reels.indexWhere((r) => r.id == reelId);
       if (currentIdx != -1) {
@@ -337,8 +350,74 @@ class ReelViewModel extends ChangeNotifier {
       }
       _errorMessage = e.toString().replaceFirst('Exception: ', '');
       notifyListeners();
+      return null;
     } finally {
       _likingReelIds.remove(reelId);
+    }
+  }
+
+  Future<Map<String, dynamic>?> toggleRepost(
+    int reelId, {
+    ReelModel? fallbackReel,
+  }) async {
+    if (reelId < 1 || _repostingReelIds.contains(reelId) || !_hasAuthToken) {
+      return null;
+    }
+
+    final index = _reels.indexWhere((r) => r.id == reelId);
+    if (index == -1 && fallbackReel == null) return null;
+
+    final previous = index != -1 ? _reels[index] : fallbackReel!;
+    final nextReposted = !previous.isReposted;
+    final nextCount = nextReposted
+        ? previous.repostsCount + 1
+        : (previous.repostsCount > 0 ? previous.repostsCount - 1 : 0);
+
+    _repostingReelIds.add(reelId);
+    if (index != -1) {
+      _reels[index] = previous.copyWith(
+        isReposted: nextReposted,
+        repostsCount: nextCount,
+      );
+    }
+    notifyListeners();
+
+    try {
+      final res = await _apiClient.post(
+        ApiConstants.repostToggle,
+        body: {'target_type': 'reel', 'target_id': reelId},
+      );
+
+      final serverReposted = res.containsKey('is_reposted')
+          ? (res['is_reposted'] == true ||
+                res['is_reposted'] == 1 ||
+                res['is_reposted'] == '1')
+          : nextReposted;
+      final serverCount =
+          int.tryParse('${res['repost_count'] ?? ''}') ?? nextCount;
+
+      final currentIdx = _reels.indexWhere((r) => r.id == reelId);
+      if (currentIdx != -1) {
+        _reels[currentIdx] = _reels[currentIdx].copyWith(
+          isReposted: serverReposted,
+          repostsCount: serverCount,
+        );
+      }
+      _errorMessage = null;
+      return {'is_reposted': serverReposted, 'repost_count': serverCount};
+    } catch (e) {
+      final currentIdx = _reels.indexWhere((r) => r.id == reelId);
+      if (currentIdx != -1) {
+        _reels[currentIdx] = _reels[currentIdx].copyWith(
+          isReposted: previous.isReposted,
+          repostsCount: previous.repostsCount,
+        );
+      }
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      return null;
+    } finally {
+      _repostingReelIds.remove(reelId);
+      notifyListeners();
     }
   }
 
@@ -551,6 +630,7 @@ class ReelViewModel extends ChangeNotifier {
     _uploadProgress = 0.0;
     _errorMessage = null;
     _likingReelIds.clear();
+    _repostingReelIds.clear();
     _viewedReelIds.clear();
     _commentsByReel.clear();
     _loadingCommentReelIds.clear();

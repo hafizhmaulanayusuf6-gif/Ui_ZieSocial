@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:ziesocial/core/app_theme.dart';
 import 'package:ziesocial/model/chat_model.dart';
 import 'package:ziesocial/model/notification_model.dart';
 import 'package:ziesocial/viewmodel/chat_viewmodel.dart';
@@ -8,9 +9,7 @@ import 'package:ziesocial/viewmodel/notification_viewmodel.dart';
 import 'package:ziesocial/views/chat_detail_view.dart';
 import 'package:ziesocial/views/post_detail_view.dart';
 import 'package:ziesocial/views/profile_view.dart';
-
-const Color _primaryColor = Color(0xFF4F46E5);
-const Color _pageColor = Color(0xFFF8F9FC);
+import 'package:ziesocial/widget/motion_widgets.dart';
 
 class NotificationsView extends StatefulWidget {
   const NotificationsView({super.key});
@@ -71,6 +70,8 @@ class _NotificationsViewState extends State<NotificationsView> {
         return Icons.chat_bubble_rounded;
       case 'follow':
         return Icons.person_add_alt_1_rounded;
+      case 'repost':
+        return Icons.repeat_rounded;
       case 'share_post':
         return Icons.send_rounded;
       case 'missed_call':
@@ -80,20 +81,22 @@ class _NotificationsViewState extends State<NotificationsView> {
     }
   }
 
-  Color _typeBadgeColor(String type) {
+  Color _typeBadgeColor(String type, Color accentColor) {
     switch (type) {
       case 'like':
         return const Color(0xFFE11D48);
       case 'comment':
-        return _primaryColor;
+        return accentColor;
       case 'follow':
         return const Color(0xFF059669);
+      case 'repost':
+        return const Color(0xFF10B981);
       case 'share_post':
         return const Color(0xFF6C5CE7);
       case 'missed_call':
         return const Color(0xFFDC2626);
       default:
-        return _primaryColor;
+        return accentColor;
     }
   }
 
@@ -137,7 +140,8 @@ class _NotificationsViewState extends State<NotificationsView> {
       return;
     }
 
-    if (notif.type == 'follow' && notif.actorId > 0) {
+    if ((notif.type == 'follow' || notif.type == 'repost') &&
+        notif.actorId > 0) {
       await Navigator.push(
         context,
         MaterialPageRoute(
@@ -182,24 +186,25 @@ class _NotificationsViewState extends State<NotificationsView> {
 
   @override
   Widget build(BuildContext context) {
+    final colors = AppColors.of(context);
     return Scaffold(
-      backgroundColor: _pageColor,
+      backgroundColor: colors.pageBackground,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: colors.surface,
+        surfaceTintColor: colors.surface,
         elevation: 0.5,
         leading: IconButton(
-          icon: const Icon(
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            color: Color(0xFF1F2937),
+            color: colors.textPrimary,
             size: 20,
           ),
           onPressed: () => Navigator.pop(context),
         ),
-        title: const Text(
+        title: Text(
           'Notifikasi',
           style: TextStyle(
-            color: Color(0xFF111827),
+            color: colors.textPrimary,
             fontWeight: FontWeight.w700,
             fontSize: 18,
           ),
@@ -210,10 +215,10 @@ class _NotificationsViewState extends State<NotificationsView> {
               if (vm.unreadCount <= 0) return const SizedBox.shrink();
               return TextButton(
                 onPressed: vm.markAllAsRead,
-                child: const Text(
+                child: Text(
                   'Tandai semua dibaca',
                   style: TextStyle(
-                    color: _primaryColor,
+                    color: colors.accent,
                     fontWeight: FontWeight.w600,
                     fontSize: 13,
                   ),
@@ -236,40 +241,40 @@ class _NotificationsViewState extends State<NotificationsView> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.wifi_off_rounded,
                       size: 46,
-                      color: Color(0xFF94A3B8),
+                      color: colors.textSecondary,
                     ),
                     const SizedBox(height: 12),
-                    const Text(
+                    Text(
                       'Gagal memuat notifikasi',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF1E293B),
+                        color: colors.textPrimary,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
                       vm.errorMessage!,
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13,
-                        color: Color(0xFF64748B),
+                        color: colors.textSecondary,
                       ),
                     ),
                     const SizedBox(height: 16),
                     ElevatedButton(
                       onPressed: () => vm.fetchNotifications(refresh: true),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _primaryColor,
+                        backgroundColor: colors.accentButton,
                         foregroundColor: Colors.white,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      child: const Text('Coba Lagi'),
+                      child: const Text('Muat Ulang'),
                     ),
                   ],
                 ),
@@ -279,7 +284,7 @@ class _NotificationsViewState extends State<NotificationsView> {
 
           if (vm.notifications.isEmpty) {
             return RefreshIndicator(
-              color: _primaryColor,
+              color: colors.accent,
               onRefresh: () => vm.fetchNotifications(refresh: true),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -294,32 +299,32 @@ class _NotificationsViewState extends State<NotificationsView> {
                           children: [
                             Container(
                               padding: const EdgeInsets.all(18),
-                              decoration: const BoxDecoration(
-                                color: Color(0xFFEEF2FF),
+                              decoration: BoxDecoration(
+                                color: colors.accent.withValues(alpha: 0.12),
                                 shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.notifications_none_rounded,
                                 size: 42,
-                                color: _primaryColor,
+                                color: colors.accent,
                               ),
                             ),
                             const SizedBox(height: 16),
-                            const Text(
+                            Text(
                               'Belum ada notifikasi',
                               style: TextStyle(
                                 fontSize: 17,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF1E293B),
+                                color: colors.textPrimary,
                               ),
                             ),
                             const SizedBox(height: 6),
-                            const Text(
-                              'Interaksi baru seperti suka, komentar, pengikut baru, dan postingan dibagikan akan tampil di sini.',
+                            Text(
+                              'Suka, komentar, repost, pengikut baru, dan panggilan tak terjawab akan tampil di sini.',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 13,
-                                color: Color(0xFF64748B),
+                                color: colors.textSecondary,
                                 height: 1.4,
                               ),
                             ),
@@ -328,10 +333,8 @@ class _NotificationsViewState extends State<NotificationsView> {
                               onPressed: () =>
                                   vm.fetchNotifications(refresh: true),
                               style: OutlinedButton.styleFrom(
-                                foregroundColor: _primaryColor,
-                                side: const BorderSide(
-                                  color: Color(0xFFC7D2FE),
-                                ),
+                                foregroundColor: colors.accent,
+                                side: BorderSide(color: colors.border),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -349,25 +352,25 @@ class _NotificationsViewState extends State<NotificationsView> {
           }
 
           return RefreshIndicator(
-            color: _primaryColor,
+            color: colors.accent,
             onRefresh: () => vm.fetchNotifications(refresh: true),
             child: ListView.separated(
               controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(),
               itemCount: vm.notifications.length + (vm.isLoadingMore ? 1 : 0),
               separatorBuilder: (_, _) =>
-                  const Divider(height: 1, color: Color(0xFFEDEEF2)),
+                  Divider(height: 1, color: colors.dividerSubtle),
               itemBuilder: (context, index) {
                 if (index >= vm.notifications.length) {
-                  return const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 16),
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16),
                     child: Center(
                       child: SizedBox(
                         width: 22,
                         height: 22,
                         child: CircularProgressIndicator(
                           strokeWidth: 2.2,
-                          color: _primaryColor,
+                          color: colors.accent,
                         ),
                       ),
                     ),
@@ -376,9 +379,12 @@ class _NotificationsViewState extends State<NotificationsView> {
 
                 final notif = vm.notifications[index];
                 final timeLabel = _formatRelativeTime(notif.createdAt);
+                final tileColor = notif.isRead
+                    ? colors.surface
+                    : colors.unreadTileBg;
 
                 return Material(
-                  color: notif.isRead ? Colors.white : const Color(0xFFF3F4FF),
+                  color: tileColor,
                   child: InkWell(
                     onTap: () => _handleNotificationTap(notif),
                     child: Padding(
@@ -394,16 +400,16 @@ class _NotificationsViewState extends State<NotificationsView> {
                             children: [
                               CircleAvatar(
                                 radius: 22,
-                                backgroundColor: const Color(0xFFE2E8F0),
+                                backgroundColor: colors.avatarBg,
                                 backgroundImage: notif.actorAvatarUrl.isNotEmpty
                                     ? NetworkImage(notif.actorAvatarUrl)
                                     : null,
                                 child: notif.actorAvatarUrl.isEmpty
                                     ? Text(
                                         notif.actorDisplayName[0].toUpperCase(),
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontWeight: FontWeight.w700,
-                                          color: _primaryColor,
+                                          color: colors.accent,
                                         ),
                                       )
                                     : null,
@@ -415,10 +421,13 @@ class _NotificationsViewState extends State<NotificationsView> {
                                   width: 20,
                                   height: 20,
                                   decoration: BoxDecoration(
-                                    color: _typeBadgeColor(notif.type),
+                                    color: _typeBadgeColor(
+                                      notif.type,
+                                      colors.accentButton,
+                                    ),
                                     shape: BoxShape.circle,
                                     border: Border.all(
-                                      color: Colors.white,
+                                      color: tileColor,
                                       width: 2,
                                     ),
                                   ),
@@ -440,9 +449,9 @@ class _NotificationsViewState extends State<NotificationsView> {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   text: TextSpan(
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13.5,
-                                      color: Color(0xFF1E293B),
+                                      color: colors.textPrimary,
                                       height: 1.35,
                                     ),
                                     children: [
@@ -461,9 +470,9 @@ class _NotificationsViewState extends State<NotificationsView> {
                                   const SizedBox(height: 4),
                                   Text(
                                     timeLabel,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11.5,
-                                      color: Color(0xFF64748B),
+                                      color: colors.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -482,11 +491,11 @@ class _NotificationsViewState extends State<NotificationsView> {
                                 errorBuilder: (_, _, _) => Container(
                                   width: 44,
                                   height: 44,
-                                  color: const Color(0xFFE2E8F0),
-                                  child: const Icon(
+                                  color: colors.surfaceSecondary,
+                                  child: Icon(
                                     Icons.image_not_supported_outlined,
                                     size: 18,
-                                    color: Color(0xFF94A3B8),
+                                    color: colors.textSecondary,
                                   ),
                                 ),
                               ),
@@ -497,8 +506,8 @@ class _NotificationsViewState extends State<NotificationsView> {
                             Container(
                               width: 8,
                               height: 8,
-                              decoration: const BoxDecoration(
-                                color: _primaryColor,
+                              decoration: BoxDecoration(
+                                color: colors.accent,
                                 shape: BoxShape.circle,
                               ),
                             ),
@@ -522,54 +531,40 @@ class _NotificationSkeletonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView.separated(
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: 7,
-      separatorBuilder: (_, _) =>
-          const Divider(height: 1, color: Color(0xFFEDEEF2)),
-      itemBuilder: (context, index) {
-        return Container(
-          color: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFE2E8F0),
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      height: 12,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE2E8F0),
-                        borderRadius: BorderRadius.circular(6),
+    final colors = AppColors.of(context);
+    return AppShimmer(
+      child: ListView.separated(
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: 6,
+        separatorBuilder: (_, _) =>
+            Divider(height: 1, color: colors.dividerSubtle),
+        itemBuilder: (context, index) {
+          return Container(
+            color: colors.surface,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: const Row(
+              children: [
+                ShimmerBox(width: 44, height: 44, isCircle: true),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ShimmerBox(
+                        width: double.infinity,
+                        height: 12,
+                        borderRadius: 6,
                       ),
-                    ),
-                    const SizedBox(height: 8),
-                    Container(
-                      height: 10,
-                      width: 110,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                    ),
-                  ],
+                      SizedBox(height: 8),
+                      ShimmerBox(width: 110, height: 10, borderRadius: 5),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
+      ),
     );
   }
 }

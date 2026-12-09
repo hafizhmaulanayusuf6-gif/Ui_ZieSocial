@@ -158,7 +158,7 @@ class FcmService {
       // Ambil token awal
       // ignore: deprecated_member_use
       _cachedToken = await _fcm.getToken();
-      debugPrint('FCM Token: $_cachedToken');
+      debugPrint('FCM Token registered (len=${_cachedToken?.length ?? 0})');
 
       // Tangani event refresh token dari Firebase
       // ignore: deprecated_member_use

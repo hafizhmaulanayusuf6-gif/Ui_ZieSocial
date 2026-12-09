@@ -34,7 +34,9 @@ class CallViewModel extends ChangeNotifier {
   bool _isMuted = false;
   bool _isSpeakerOn = false;
   bool _isCameraOn = false;
-  int _elapsedSeconds = 0;
+  bool _isRemoteVideoMuted = false;
+  bool _isReconnecting = false;
+  final ValueNotifier<int> elapsedSecondsNotifier = ValueNotifier<int>(0);
   String? _statusMessage;
   String? _errorMessage;
 
@@ -46,6 +48,7 @@ class CallViewModel extends ChangeNotifier {
 
   Timer? _ringTimeoutTimer;
   Timer? _durationTimer;
+  Timer? _reconnectGraceTimer;
   final List<int> _seenCallIds = [];
 
   CallUiState get uiState => _uiState;
@@ -54,14 +57,16 @@ class CallViewModel extends ChangeNotifier {
   bool get isMuted => _isMuted;
   bool get isSpeakerOn => _isSpeakerOn;
   bool get isCameraOn => _isCameraOn;
-  int get elapsedSeconds => _elapsedSeconds;
+  bool get isRemoteVideoMuted => _isRemoteVideoMuted;
+  bool get isReconnecting => _isReconnecting;
+  int get elapsedSeconds => elapsedSecondsNotifier.value;
   String? get statusMessage => _statusMessage;
   String? get errorMessage => _errorMessage;
   RtcEngine? get engine => _agoraService.engine;
   bool get hasActiveCall => _uiState != CallUiState.idle;
 
-  String get formattedDuration {
-    final safe = _elapsedSeconds < 0 ? 0 : _elapsedSeconds;
+  static String formatDuration(int totalSeconds) {
+    final safe = totalSeconds < 0 ? 0 : totalSeconds;
     final hours = safe ~/ 3600;
     final minutes = (safe % 3600) ~/ 60;
     final seconds = safe % 60;
@@ -72,6 +77,8 @@ class CallViewModel extends ChangeNotifier {
     }
     return '$mm:$ss';
   }
+
+  String get formattedDuration => formatDuration(elapsedSecondsNotifier.value);
 
   void _safeNotify() {
     if (!_isDisposed) {
@@ -98,22 +105,82 @@ class CallViewModel extends ChangeNotifier {
 
     _agoraService.onRemoteUserJoined = (int remoteUid) {
       if (_isDisposed || _uiState == CallUiState.idle) return;
+      _reconnectGraceTimer?.cancel();
+      _reconnectGraceTimer = null;
+      _isReconnecting = false;
+      _isRemoteVideoMuted = false;
       _remoteUid = remoteUid;
+      if (_uiState == CallUiState.active) {
+        _statusMessage = 'Terhubung';
+      }
       _transitionToActive();
     };
 
-    _agoraService.onRemoteUserOffline = (int remoteUid) {
+    _agoraService.onRemoteUserOffline =
+        (int remoteUid, UserOfflineReasonType reason) {
+          if (_isDisposed || _uiState == CallUiState.idle) return;
+          if (_remoteUid == remoteUid) {
+            _remoteUid = null;
+          }
+
+          final canRecover =
+              reason == UserOfflineReasonType.userOfflineDropped &&
+              (_uiState == CallUiState.active ||
+                  _uiState == CallUiState.connecting);
+
+          if (canRecover) {
+            _isReconnecting = true;
+            _statusMessage = 'Koneksi lawan terputus, menyambung ulang...';
+            _reconnectGraceTimer?.cancel();
+            _reconnectGraceTimer = Timer(const Duration(seconds: 10), () {
+              if (_isDisposed || _uiState == CallUiState.idle) return;
+              if (_remoteUid == null && !_isEnding) {
+                unawaited(endCall());
+              }
+            });
+            _safeNotify();
+            return;
+          }
+
+          if (_uiState == CallUiState.active ||
+              _uiState == CallUiState.connecting) {
+            unawaited(endCall());
+          } else {
+            _safeNotify();
+          }
+        };
+
+    _agoraService.onRemoteVideoStateChanged = (int remoteUid, bool isMuted) {
       if (_isDisposed || _uiState == CallUiState.idle) return;
-      if (_remoteUid == remoteUid) {
-        _remoteUid = null;
-      }
-      if (_uiState == CallUiState.active ||
-          _uiState == CallUiState.connecting) {
-        unawaited(endCall());
-      } else {
+      if (_remoteUid != null && _remoteUid != remoteUid) return;
+      if (_isRemoteVideoMuted != isMuted) {
+        _isRemoteVideoMuted = isMuted;
         _safeNotify();
       }
     };
+
+    _agoraService.onConnectionStateChanged =
+        (ConnectionStateType state, ConnectionChangedReasonType reason) {
+          if (_isDisposed || _uiState == CallUiState.idle) return;
+          if (state == ConnectionStateType.connectionStateReconnecting) {
+            _isReconnecting = true;
+            _statusMessage = 'Menyambung ulang...';
+            _safeNotify();
+          } else if (state == ConnectionStateType.connectionStateConnected) {
+            if (_isReconnecting) {
+              _isReconnecting = false;
+              if (_uiState == CallUiState.active) {
+                _statusMessage = 'Terhubung';
+              }
+              _safeNotify();
+            }
+          } else if (state == ConnectionStateType.connectionStateFailed) {
+            if (!_isEnding) {
+              _errorMessage = 'Koneksi panggilan terputus.';
+              unawaited(endCall());
+            }
+          }
+        };
 
     _agoraService.onTokenPrivilegeWillExpire = () {
       unawaited(_refreshCallToken());
@@ -140,22 +207,35 @@ class CallViewModel extends ChangeNotifier {
   }
 
   Future<bool> _ensurePermissions(bool isVideo) async {
-    final requested = <Permission>[
+    final requiredPerms = <Permission>[
       Permission.microphone,
       if (isVideo) Permission.camera,
     ];
 
+    bool isAllowed(PermissionStatus? status) =>
+        status != null && (status.isGranted || status.isLimited);
+
     try {
+      final missing = <Permission>[];
+      final statuses = <Permission, PermissionStatus>{};
+      for (final perm in requiredPerms) {
+        final current = await perm.status;
+        statuses[perm] = current;
+        if (!isAllowed(current)) {
+          missing.add(perm);
+        }
+      }
+
+      if (missing.isEmpty) {
+        return true;
+      }
+
       debugPrint('[Call] Meminta izin runtime (isVideo=$isVideo)...');
-      final statuses = await requested.request();
+      final requestedStatuses = await missing.request();
+      statuses.addAll(requestedStatuses);
       final micStatus = statuses[Permission.microphone];
       final camStatus = isVideo ? statuses[Permission.camera] : null;
-      debugPrint(
-        '[Call] Status izin: mic=$micStatus, cam=$camStatus',
-      );
-
-      bool isAllowed(PermissionStatus? status) =>
-          status != null && (status.isGranted || status.isLimited);
+      debugPrint('[Call] Status izin: mic=$micStatus, cam=$camStatus');
 
       final micOk = isAllowed(micStatus);
       final camOk = !isVideo || isAllowed(camStatus);
@@ -240,7 +320,9 @@ class CallViewModel extends ChangeNotifier {
 
     final permissionsOk = await _ensurePermissions(isVideo);
     if (!permissionsOk) {
-      debugPrint('[Call] startCall dibatalkan karena izin ditolak: $_errorMessage');
+      debugPrint(
+        '[Call] startCall dibatalkan karena izin ditolak: $_errorMessage',
+      );
       return false;
     }
 
@@ -251,7 +333,9 @@ class CallViewModel extends ChangeNotifier {
 
     _errorMessage = null;
     _remoteUid = null;
-    _elapsedSeconds = 0;
+    _isRemoteVideoMuted = false;
+    _isReconnecting = false;
+    elapsedSecondsNotifier.value = 0;
     _isMuted = false;
     _isCameraOn = isVideo;
     _isSpeakerOn = isVideo;
@@ -264,7 +348,7 @@ class CallViewModel extends ChangeNotifier {
       conversationId: conversationId,
       callType: normalizedType,
       channelName: '',
-      status: 'ringing',
+      status: 'connecting',
       callerId: _currentUserId ?? currentUserId ?? 0,
       calleeId: peerId,
       peerName: peerName.trim().isNotEmpty ? peerName.trim() : 'Pengguna',
@@ -327,6 +411,10 @@ class CallViewModel extends ChangeNotifier {
       debugPrint('[Call] startCall timeout: $e');
       _cancelAllTimers();
       await _agoraService.leaveAndRelease();
+      if (_startCancelledBeforeResponse) {
+        _resetStateInternal();
+        return false;
+      }
       _resetStateInternal(
         error: 'Koneksi ke server panggilan timeout. Periksa jaringan Anda.',
       );
@@ -344,6 +432,10 @@ class CallViewModel extends ChangeNotifier {
       debugPrint('[Call] startCall gagal: $e');
       _cancelAllTimers();
       await _agoraService.leaveAndRelease();
+      if (_startCancelledBeforeResponse) {
+        _resetStateInternal();
+        return false;
+      }
       final msg = e.toString().replaceFirst('Exception: ', '').trim();
       _resetStateInternal(
         error: msg.isNotEmpty ? msg : 'Gagal memulai panggilan.',
@@ -387,7 +479,9 @@ class CallViewModel extends ChangeNotifier {
     final session = CallSessionModel.fromJson(data);
     _errorMessage = null;
     _remoteUid = null;
-    _elapsedSeconds = 0;
+    _isRemoteVideoMuted = false;
+    _isReconnecting = false;
+    elapsedSecondsNotifier.value = 0;
     _isMuted = false;
     _isCameraOn = session.isVideo;
     _isSpeakerOn = session.isVideo;
@@ -521,12 +615,17 @@ class CallViewModel extends ChangeNotifier {
     _resetStateInternal();
 
     try {
-      await _agoraService.leaveAndRelease();
-      if (callId > 0) {
-        await _apiClient
-            .post(ApiConstants.callEnd, body: {'call_id': callId})
-            .timeout(const Duration(seconds: 5));
-      }
+      await Future.wait([
+        _agoraService.leaveAndRelease(),
+        if (callId > 0)
+          _apiClient
+              .post(ApiConstants.callEnd, body: {'call_id': callId})
+              .timeout(const Duration(seconds: 5))
+              .catchError((Object e) {
+                debugPrint('[Call] endCall API warning: $e');
+                return <String, dynamic>{};
+              }),
+      ]);
     } catch (e) {
       debugPrint('[Call] endCall warning: $e');
     } finally {
@@ -700,8 +799,7 @@ class CallViewModel extends ChangeNotifier {
     _durationTimer?.cancel();
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (_isDisposed || _uiState != CallUiState.active) return;
-      _elapsedSeconds++;
-      _safeNotify();
+      elapsedSecondsNotifier.value++;
     });
   }
 
@@ -710,6 +808,8 @@ class CallViewModel extends ChangeNotifier {
     _ringTimeoutTimer = null;
     _durationTimer?.cancel();
     _durationTimer = null;
+    _reconnectGraceTimer?.cancel();
+    _reconnectGraceTimer = null;
   }
 
   void _markCallIdSeen(int callId) {
@@ -727,7 +827,9 @@ class CallViewModel extends ChangeNotifier {
     _isMuted = false;
     _isSpeakerOn = false;
     _isCameraOn = false;
-    _elapsedSeconds = 0;
+    _isRemoteVideoMuted = false;
+    _isReconnecting = false;
+    elapsedSecondsNotifier.value = 0;
     _statusMessage = statusMsg;
     if (error != null) {
       _errorMessage = error;
@@ -755,6 +857,7 @@ class CallViewModel extends ChangeNotifier {
     _cancelAllTimers();
     _fcmService.onIncomingCallReceived = null;
     unawaited(_agoraService.leaveAndRelease());
+    elapsedSecondsNotifier.dispose();
     super.dispose();
   }
 }
