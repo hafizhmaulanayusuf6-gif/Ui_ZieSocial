@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:ziesocial/core/constants.dart';
 
+// Model hasil proses autentikasi Google Sign-In beserta status dan pesan error.
 class GoogleAuthResult {
   final String? firebaseIdToken;
   final bool isCancelled;
@@ -31,6 +32,7 @@ class GoogleAuthResult {
       firebaseIdToken != null && firebaseIdToken!.isNotEmpty && !isCancelled;
 }
 
+// Layanan singleton untuk alur autentikasi Google Sign-In ke Firebase Auth.
 class GoogleAuthService {
   static final GoogleAuthService _instance = GoogleAuthService._internal();
   factory GoogleAuthService() => _instance;
@@ -38,6 +40,7 @@ class GoogleAuthService {
 
   Future<void>? _googleInitFuture;
 
+  // Memastikan Firebase Core dan plugin Google Sign-In sudah terinisialisasi.
   Future<void> _ensureInitialized() async {
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp();
@@ -145,6 +148,7 @@ class GoogleAuthService {
     }
   }
 
+  // Memetakan kode error GoogleSignInException menjadi pesan ramah pengguna.
   String _mapGoogleSignInError(GoogleSignInException e) {
     switch (e.code) {
       case GoogleSignInExceptionCode.clientConfigurationError:
@@ -161,6 +165,7 @@ class GoogleAuthService {
     }
   }
 
+  // Memetakan kode error FirebaseAuthException menjadi pesan ramah pengguna.
   String _mapFirebaseAuthError(FirebaseAuthException e) {
     switch (e.code) {
       case 'network-request-failed':

@@ -23,7 +23,7 @@ import 'package:ziesocial/viewmodel/theme_viewmodel.dart';
 import 'package:ziesocial/views/login_view.dart';
 import 'package:ziesocial/widget/global_call_overlay.dart';
 
-// untuk sertifikat di hp
+// Bypass validasi sertifikat SSL untuk mode debug di perangkat fisik.
 class MyHttpOverrides extends HttpOverrides {
   @override
   HttpClient createHttpClient(SecurityContext? context) {
@@ -33,6 +33,7 @@ class MyHttpOverrides extends HttpOverrides {
   }
 }
 
+// Titik masuk aplikasi: mendaftarkan seluruh ViewModel dan menjalankan inisialisasi FCM.
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
   if (kDebugMode) {
@@ -72,6 +73,7 @@ void main() {
   });
 }
 
+// Widget root aplikasi untuk konfigurasi tema, navigasi, dan overlay panggilan global.
 class ZieSocialApp extends StatelessWidget {
   static final GlobalKey<ScaffoldMessengerState> scaffoldMessengerKey =
       GlobalKey<ScaffoldMessengerState>();

@@ -3,6 +3,7 @@ import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/network.dart';
 import 'package:ziesocial/model/post_model.dart';
 
+// ViewModel untuk mengelola feed postingan, bookmark tersimpan, interaksi, dan event realtime.
 class PostViewModel extends ChangeNotifier {
   final ApiClient _apiClient;
 
@@ -37,6 +38,7 @@ class PostViewModel extends ChangeNotifier {
   bool get hasLoadedSavedOnce => _hasLoadedSavedOnce;
   String? get savedErrorMessage => _savedErrorMessage;
 
+  // Memuat halaman pertama feed postingan untuk user aktif.
   Future<void> fetchPosts({required int userId, bool refresh = false}) async {
     if (refresh) {
       _hasMore = true;
@@ -78,6 +80,7 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Memuat batch postingan berikutnya menggunakan cursor untuk infinite scroll.
   Future<void> fetchMorePosts({required int userId}) async {
     if (_isLoading || _isLoadingMore || !_hasMore) return;
 
@@ -120,6 +123,7 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengambil daftar postingan yang telah disimpan (bookmark) oleh pengguna.
   Future<void> fetchSavedPosts({required int userId}) async {
     if (userId < 1) return;
 
@@ -158,6 +162,7 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Menyimpan atau membatalkan simpan postingan serta menyelaraskan daftar bookmark.
   Future<bool> toggleSave({
     required int userId,
     required int postId,
@@ -234,6 +239,7 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Melakukan like atau unlike postingan serta memperbarui jumlah suka.
   Future<bool> toggleLike({
     required int userId,
     required int postId,
@@ -297,6 +303,7 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Melakukan toggle repost postingan secara optimistis dengan rollback jika gagal.
   Future<Map<String, dynamic>?> toggleRepost({
     required int postId,
     PostModel? fallbackPost,
@@ -393,6 +400,7 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Memperbarui teks caption postingan di server dan state lokal.
   Future<bool> updateCaption({
     required int userId,
     required int postId,
@@ -430,6 +438,7 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus postingan dari server serta mengeluarkannya dari feed dan bookmark.
   Future<bool> deletePost({required int userId, required int postId}) async {
     if (userId < 1 || postId < 1) return false;
 
@@ -451,6 +460,7 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Menyesuaikan jumlah komentar lokal pada feed dan daftar tersimpan.
   void updateCommentCount({required int postId, required int delta}) {
     final index = _posts.indexWhere((post) => post.id == postId);
     if (index != -1) {
@@ -473,6 +483,7 @@ class PostViewModel extends ChangeNotifier {
 
   // --- Realtime Pusher Handlers ---
 
+  // Menyisipkan postingan baru di urutan teratas feed saat menerima event realtime.
   void handleRealtimePostCreated(Map<String, dynamic> data) {
     try {
       final post = PostModel.fromJson(data);
@@ -485,12 +496,14 @@ class PostViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus postingan dari daftar lokal saat menerima event realtime penghapusan.
   void handleRealtimePostDeleted(int postId) {
     _posts.removeWhere((p) => p.id == postId);
     _savedPosts.removeWhere((p) => p.id == postId);
     notifyListeners();
   }
 
+  // Memperbarui status dan jumlah like postingan dari event realtime Pusher.
   void handleRealtimePostLiked(
     int postId,
     int userId,
@@ -515,6 +528,7 @@ class PostViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Memperbarui status dan jumlah unlike postingan dari event realtime Pusher.
   void handleRealtimePostUnliked(
     int postId,
     int userId,
@@ -539,6 +553,7 @@ class PostViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Memperbarui jumlah komentar postingan dari event realtime Pusher.
   void handleRealtimeCommentCount(int postId, int commentCount) {
     final index = _posts.indexWhere((p) => p.id == postId);
     if (index != -1) {
@@ -553,6 +568,7 @@ class PostViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Mereset seluruh state feed, bookmark, dan aksi yang sedang berjalan.
   void clear() {
     _posts = [];
     _savedPosts = [];

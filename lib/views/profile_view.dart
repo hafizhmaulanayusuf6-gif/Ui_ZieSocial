@@ -1072,9 +1072,7 @@ class _ProfileViewState extends State<ProfileView> {
                       : likedVm.fetchLiked(refresh: true),
                   icon: const Icon(Icons.refresh_rounded, size: 18),
                   label: Text(
-                    likedVm.filter != 'all'
-                        ? 'Tampilkan Semua'
-                        : 'Muat Ulang',
+                    likedVm.filter != 'all' ? 'Tampilkan Semua' : 'Muat Ulang',
                   ),
                 ),
               ],
@@ -1273,10 +1271,7 @@ class _ProfileViewState extends State<ProfileView> {
     ];
   }
 
-  Widget _buildLikedFilterBar(
-    AppColorPalette colors,
-    LikedViewModel likedVm,
-  ) {
+  Widget _buildLikedFilterBar(AppColorPalette colors, LikedViewModel likedVm) {
     final sortLabel = likedVm.sort == 'oldest' ? 'Terlama' : 'Terbaru';
     const filters = [
       ('all', 'Semua'),

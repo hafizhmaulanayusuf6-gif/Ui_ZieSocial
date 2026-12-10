@@ -6,6 +6,7 @@ import 'package:pusher_channels_flutter/pusher_channels_flutter.dart';
 import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/model/chat_model.dart';
 
+// Layanan singleton Pusher untuk koneksi realtime chat, feed, story, dan signaling call.
 class PusherService {
   static final PusherService _instance = PusherService._internal();
   factory PusherService() => _instance;
@@ -80,11 +81,13 @@ class PusherService {
   bool get isInitialized => _isInitialized;
   bool get isConnected => _isConnected;
 
+  // Menyimpan token autentikasi Bearer untuk otorisasi private/presence channel.
   void setAuthToken(String? token) {
     final trimmed = token?.trim();
     _authToken = (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
   }
 
+  // Menginisialisasi koneksi Pusher sekali pakai untuk user yang sedang login.
   Future<void> init({required int currentUserId, String? authToken}) {
     _currentUserId = currentUserId;
     if (authToken != null) {
@@ -102,6 +105,7 @@ class PusherService {
     return future;
   }
 
+  // Mengonfigurasi SDK Pusher, mendaftarkan callback global, lalu menyambungkan koneksi.
   Future<void> _performInit() async {
     try {
       await _pusher.init(
@@ -135,6 +139,7 @@ class PusherService {
     }
   }
 
+  // Meminta tanda tangan otorisasi channel private/presence dari backend.
   Future<dynamic> _handleAuthorizer(
     String channelName,
     String socketId,
@@ -171,6 +176,7 @@ class PusherService {
     }
   }
 
+  // Meneruskan notifikasi ketika anggota bergabung ke channel presence chat.
   void _handleMemberAdded(String channelName, PusherMember member) {
     if (channelName.startsWith('presence-chat.')) {
       final convId = int.tryParse(
@@ -183,6 +189,7 @@ class PusherService {
     }
   }
 
+  // Meneruskan notifikasi ketika anggota keluar dari channel presence chat.
   void _handleMemberRemoved(String channelName, PusherMember member) {
     if (channelName.startsWith('presence-chat.')) {
       final convId = int.tryParse(
@@ -195,6 +202,7 @@ class PusherService {
     }
   }
 
+  // Mengumpulkan daftar user online saat subscribe presence channel berhasil.
   void _handleSubscriptionSucceeded(String channelName, dynamic data) {
     if (channelName.startsWith('presence-chat.')) {
       final convId = int.tryParse(
@@ -240,6 +248,7 @@ class PusherService {
     }
   }
 
+  // Mendistribusikan semua event realtime Pusher (chat, call, posts, stories) ke listener.
   void _handleGlobalEvent(PusherEvent event) {
     try {
       final dynamic raw = event.data;
@@ -422,6 +431,7 @@ class PusherService {
     }
   }
 
+  // Melakukan subscribe ke channel Pusher jika belum tersubscribe sebelumnya.
   Future<void> _subscribeIfNeeded(String channelName) async {
     try {
       if (_pusher.getChannel(channelName) != null) return;
@@ -431,6 +441,7 @@ class PusherService {
     }
   }
 
+  // Berlangganan channel realtime posts dan stories untuk pembaruan feed.
   Future<void> subscribeToFeed() async {
     _subscribedChannels.add('posts');
     _subscribedChannels.add('stories');
@@ -444,6 +455,7 @@ class PusherService {
     await _subscribeIfNeeded('stories');
   }
 
+  // Berhenti berlangganan channel realtime posts dan stories.
   Future<void> unsubscribeFromFeed() async {
     try {
       if (_subscribedChannels.contains('posts')) {
@@ -459,6 +471,7 @@ class PusherService {
     }
   }
 
+  // Berlangganan channel private dan presence untuk satu percakapan chat.
   Future<void> subscribeToConversation(
     int conversationId, [
     void Function(ChatMessageModel message)? onMessageReceived,
@@ -482,12 +495,14 @@ class PusherService {
     await _subscribeIfNeeded(presenceChannel);
   }
 
+  // Berlangganan beberapa percakapan chat secara berurutan.
   Future<void> subscribeToConversations(List<int> conversationIds) async {
     for (final id in conversationIds) {
       await subscribeToConversation(id);
     }
   }
 
+  // Mendaftarkan listener pesan realtime khusus untuk satu percakapan.
   void registerMessageListener(
     int conversationId,
     void Function(ChatMessageModel message) listener,
@@ -495,10 +510,12 @@ class PusherService {
     _messageListeners[conversationId] = listener;
   }
 
+  // Menghapus listener pesan realtime untuk percakapan tertentu.
   void unregisterMessageListener(int conversationId) {
     _messageListeners.remove(conversationId);
   }
 
+  // Berhenti berlangganan channel private dan presence satu percakapan.
   Future<void> unsubscribeFromConversation(int conversationId) async {
     _messageListeners.remove(conversationId);
     final privateChannel = 'private-chat.$conversationId';
@@ -520,6 +537,7 @@ class PusherService {
     }
   }
 
+  // Berlangganan ulang semua channel terdaftar setelah koneksi Pusher tersambung kembali.
   Future<void> _resubscribeAll() async {
     final channels = Set<String>.from(_subscribedChannels);
     for (final channel in channels) {
@@ -531,6 +549,7 @@ class PusherService {
     }
   }
 
+  // Memutus koneksi Pusher dan mereset seluruh state serta callback listener.
   Future<void> disconnect() async {
     try {
       await _pusher.disconnect();

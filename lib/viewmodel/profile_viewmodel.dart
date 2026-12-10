@@ -8,6 +8,7 @@ import 'package:ziesocial/model/reel_model.dart';
 import 'package:ziesocial/model/user_model.dart';
 import 'package:ziesocial/model/user_profile_model.dart';
 
+// ViewModel untuk mengelola data profil pengguna, edit profil, follow, dan sinkronisasi konten.
 class ProfileViewModel extends ChangeNotifier {
   final ApiClient _apiClient;
 
@@ -50,6 +51,7 @@ class ProfileViewModel extends ChangeNotifier {
   bool get isUpdatingProfile => _isUpdatingProfile;
   String? get updateError => _updateError;
 
+  // Menghapus pesan error edit profil agar tidak tampil ulang di form.
   void clearUpdateError() {
     if (_updateError != null) {
       _updateError = null;
@@ -128,6 +130,7 @@ class ProfileViewModel extends ChangeNotifier {
     }
   }
 
+  // Memvalidasi dan memperbarui nama, username, bio, serta avatar profil pengguna ke server.
   Future<UserModel?> updateProfile({
     required String name,
     required String username,
@@ -225,6 +228,7 @@ class ProfileViewModel extends ChangeNotifier {
     }
   }
 
+  // Menerapkan perubahan data pengguna ke cache profil, postingan, dan reel lokal.
   void _applyUpdatedUserToCache(UserModel updatedUser) {
     final targetId = int.tryParse(updatedUser.id) ?? 0;
     final resolvedAvatar = PostModel.resolveImageUrl(updatedUser.avatar);

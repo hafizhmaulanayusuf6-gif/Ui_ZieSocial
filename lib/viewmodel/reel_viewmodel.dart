@@ -5,6 +5,7 @@ import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/network.dart';
 import 'package:ziesocial/model/reel_model.dart';
 
+// ViewModel untuk feed Reels, unggahan video, like, repost, view, dan komentar reel.
 class ReelViewModel extends ChangeNotifier {
   static const int _pageLimit = 5;
   static const int maxVideoBytes = 30 * 1024 * 1024;
@@ -50,6 +51,7 @@ class ReelViewModel extends ChangeNotifier {
   bool get _hasAuthToken =>
       _apiClient.authToken != null && _apiClient.authToken!.isNotEmpty;
 
+  // Memuat halaman awal feed Reels dari backend.
   Future<void> fetchReels({int? userId, bool refresh = false}) async {
     if (_isLoading) return;
     if (!_hasAuthToken && (userId == null || userId < 1)) return;
@@ -93,6 +95,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Memuat batch Reels selanjutnya menggunakan cursor paginasi.
   Future<void> fetchMoreReels({int? userId}) async {
     if (_isLoading || _isLoadingMore || !_hasMore || _nextCursor == null) {
       return;
@@ -140,6 +143,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Memvalidasi dan mengunggah video Reel via Cloudinary signed upload atau upload langsung.
   Future<bool> createReel({
     required String videoPath,
     String? thumbnailPath,
@@ -293,6 +297,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Melakukan toggle like/unlike pada reel secara optimistis dengan rollback jika gagal.
   Future<Map<String, dynamic>?> toggleLike(
     int reelId, {
     ReelModel? fallbackReel,
@@ -356,6 +361,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Melakukan toggle repost pada reel secara optimistis dengan rollback jika gagal.
   Future<Map<String, dynamic>?> toggleRepost(
     int reelId, {
     ReelModel? fallbackReel,
@@ -421,6 +427,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Mencatat penayangan reel sekali per sesi dan menyinkronkan jumlah tayangan.
   Future<void> recordView(int reelId) async {
     if (reelId < 1 || _viewedReelIds.contains(reelId)) return;
     _viewedReelIds.add(reelId);
@@ -443,6 +450,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus reel dari server beserta cache komentarnya secara lokal.
   Future<bool> deleteReel(int reelId) async {
     if (reelId < 1 || !_hasAuthToken) return false;
 
@@ -459,6 +467,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengambil detail satu reel berdasarkan ID dari backend.
   Future<ReelModel?> fetchReelDetail(int reelId, {int? userId}) async {
     if (reelId < 1) return null;
 
@@ -484,6 +493,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengambil daftar komentar untuk satu reel dan menyelaraskan jumlah komentarnya.
   Future<void> fetchComments(int reelId) async {
     if (reelId < 1 || _loadingCommentReelIds.contains(reelId)) return;
 
@@ -520,6 +530,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengirim komentar baru ke sebuah reel dan menambahkannya ke cache lokal.
   Future<bool> addComment({required int reelId, required String text}) async {
     if (!_hasAuthToken || reelId < 1) return false;
 
@@ -573,6 +584,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus komentar tertentu pada reel dari server dan cache lokal.
   Future<bool> deleteComment({
     required int reelId,
     required int commentId,
@@ -604,6 +616,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Memastikan reel tertentu tersedia di daftar lokal (misal dari deep link atau profil).
   void ensureReelLoaded(ReelModel reel) {
     if (reel.id < 1) return;
     final exists = _reels.any((r) => r.id == reel.id);
@@ -613,6 +626,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Memperbarui jumlah komentar reel tertentu di daftar feed lokal.
   void _syncCommentCount(int reelId, int count) {
     final index = _reels.indexWhere((r) => r.id == reelId);
     if (index != -1) {
@@ -620,6 +634,7 @@ class ReelViewModel extends ChangeNotifier {
     }
   }
 
+  // Mereset seluruh state Reels, unggahan, dan cache komentar saat logout.
   void clear() {
     _reels = [];
     _isLoading = false;

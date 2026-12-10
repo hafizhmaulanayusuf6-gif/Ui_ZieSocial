@@ -56,9 +56,11 @@ class AppColorPalette {
   });
 }
 
+// Definisi palet warna Light dan Dark Mode serta helper akses dari BuildContext.
 class AppColors {
   AppColors._();
 
+  // Palet warna untuk tema terang.
   static const AppColorPalette light = AppColorPalette(
     isDark: false,
     pageBackground: Color(0xFFF8F9FC),
@@ -86,6 +88,7 @@ class AppColors {
     onlineBadgeText: Color(0xFF2E7D32),
   );
 
+  // Palet warna untuk tema gelap.
   static const AppColorPalette dark = AppColorPalette(
     isDark: true,
     pageBackground: Color(0xFF0E1117),
@@ -113,17 +116,20 @@ class AppColors {
     onlineBadgeText: Color(0xFF34D399),
   );
 
+  // Mengambil palet warna aktif sesuai brightness tema saat ini.
   static AppColorPalette of(BuildContext context) {
     return Theme.of(context).brightness == Brightness.dark ? dark : light;
   }
 }
 
+// Pembangun ThemeData Material 3 untuk Light dan Dark Mode aplikasi.
 class AppTheme {
   AppTheme._();
 
   static ThemeData get light => _buildTheme(AppColors.light);
   static ThemeData get dark => _buildTheme(AppColors.dark);
 
+  // Merakit ThemeData lengkap dari palet warna yang dipilih.
   static ThemeData _buildTheme(AppColorPalette c) {
     final brightness = c.isDark ? Brightness.dark : Brightness.light;
     final baseScheme = ColorScheme.fromSeed(

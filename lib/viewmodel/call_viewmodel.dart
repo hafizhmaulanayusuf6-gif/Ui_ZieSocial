@@ -12,8 +12,10 @@ import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/call_model.dart';
 import 'package:ziesocial/model/post_model.dart';
 
+// Status siklus tampilan layar panggilan suara/video.
 enum CallUiState { idle, outgoing, incoming, connecting, active, ended }
 
+// ViewModel utama untuk mengelola sesi panggilan suara/video Agora dan signaling Pusher/FCM.
 class CallViewModel extends ChangeNotifier {
   static const int ringTimeoutSeconds = 45;
 
@@ -65,6 +67,7 @@ class CallViewModel extends ChangeNotifier {
   RtcEngine? get engine => _agoraService.engine;
   bool get hasActiveCall => _uiState != CallUiState.idle;
 
+  // Memformat total detik panggilan menjadi teks durasi MM:SS atau H:MM:SS.
   static String formatDuration(int totalSeconds) {
     final safe = totalSeconds < 0 ? 0 : totalSeconds;
     final hours = safe ~/ 3600;
@@ -80,12 +83,14 @@ class CallViewModel extends ChangeNotifier {
 
   String get formattedDuration => formatDuration(elapsedSecondsNotifier.value);
 
+  // Memanggil notifyListeners secara aman hanya jika ViewModel belum di-dispose.
   void _safeNotify() {
     if (!_isDisposed) {
       notifyListeners();
     }
   }
 
+  // Menghapus pesan error panggilan yang sedang tampil.
   void clearError() {
     if (_errorMessage != null) {
       _errorMessage = null;
@@ -93,6 +98,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghubungkan seluruh event callback engine Agora RTC ke state panggilan.
   void _bindAgoraCallbacks() {
     _agoraService.onJoinSuccess = () {
       if (_isDisposed || _uiState == CallUiState.idle) return;
@@ -193,6 +199,7 @@ class CallViewModel extends ChangeNotifier {
     };
   }
 
+  // Mendaftarkan listener signaling panggilan masuk/keluar pada Pusher dan FCM.
   void bindSignaling({required int currentUserId}) {
     if (currentUserId < 1) return;
     _currentUserId = currentUserId;
@@ -206,6 +213,7 @@ class CallViewModel extends ChangeNotifier {
     _fcmService.onIncomingCallReceived = handleIncomingCallInvite;
   }
 
+  // Memeriksa dan meminta izin runtime mikrofon (serta kamera untuk video call).
   Future<bool> _ensurePermissions(bool isVideo) async {
     final requiredPerms = <Permission>[
       Permission.microphone,
@@ -275,6 +283,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Memulai panggilan keluar baru ke lawan bicara lalu bergabung ke channel Agora.
   Future<bool> startCall({
     required int conversationId,
     required String callType,
@@ -447,6 +456,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Menangani payload undangan panggilan masuk dari Pusher atau FCM dengan deduplikasi.
   void handleIncomingCallInvite(Map<String, dynamic> data) {
     if (_isDisposed) return;
 
@@ -495,6 +505,7 @@ class CallViewModel extends ChangeNotifier {
     _safeNotify();
   }
 
+  // Menerima panggilan masuk, meminta token sesi dari backend, lalu bergabung ke Agora.
   Future<bool> acceptIncomingCall() async {
     final current = _activeCall;
     if (_uiState != CallUiState.incoming || current == null || _isEnding) {
@@ -568,6 +579,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Menolak panggilan masuk, mereset state lokal, dan memberi tahu backend.
   Future<void> rejectIncomingCall() async {
     final current = _activeCall;
     if (current == null || current.callId < 1) {
@@ -593,6 +605,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengakhiri panggilan aktif/keluar, melepas Agora, dan mengirim sinyal selesai ke server.
   Future<void> endCall() async {
     if (_isEnding) return;
 
@@ -634,6 +647,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Memperbarui status panggilan keluar saat penerima menyetujui panggilan.
   void onRemoteCallAccepted(Map<String, dynamic> data) {
     if (_isDisposed) return;
     final callId = int.tryParse('${data['call_id'] ?? ''}') ?? 0;
@@ -655,18 +669,22 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Menangani event panggilan ditolak oleh pihak penerima.
   void onRemoteCallRejected(Map<String, dynamic> data) {
     _handleRemoteTermination(data, reason: 'Panggilan ditolak.');
   }
 
+  // Menangani event panggilan diakhiri oleh lawan bicara.
   void onRemoteCallEnded(Map<String, dynamic> data) {
     _handleRemoteTermination(data, reason: null);
   }
 
+  // Menangani event panggilan tidak terjawab dari sinyal remote.
   void onRemoteCallMissed(Map<String, dynamic> data) {
     _handleRemoteTermination(data, reason: 'Panggilan tidak terjawab.');
   }
 
+  // Menutup sesi panggilan lokal dan melepas Agora saat panggilan dihentikan pihak lawan.
   void _handleRemoteTermination(Map<String, dynamic> data, {String? reason}) {
     if (_isDisposed) return;
     final callId = int.tryParse('${data['call_id'] ?? ''}') ?? 0;
@@ -678,6 +696,7 @@ class CallViewModel extends ChangeNotifier {
     unawaited(_agoraService.leaveAndRelease());
   }
 
+  // Mengubah status mute/unmute mikrofon selama panggilan berlangsung.
   Future<void> toggleMute() async {
     if (_uiState == CallUiState.idle) return;
     final next = !_isMuted;
@@ -690,6 +709,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengalihkan output audio antara speakerphone dan earpiece.
   Future<void> toggleSpeaker() async {
     if (_uiState == CallUiState.idle) return;
     final next = !_isSpeakerOn;
@@ -702,6 +722,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Menyalakan atau mematikan kamera lokal pada panggilan video.
   Future<void> toggleCamera() async {
     if (_uiState == CallUiState.idle || _activeCall?.isVideo != true) return;
     final next = !_isCameraOn;
@@ -714,6 +735,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Menukar kamera depan dan belakang selama panggilan video aktif.
   Future<void> switchCamera() async {
     if (_uiState == CallUiState.idle || _activeCall?.isVideo != true) return;
     try {
@@ -723,6 +745,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Menginisialisasi dan bergabung ke channel Agora sesuai data sesi panggilan.
   Future<void> _joinAgoraChannel(CallSessionModel session) async {
     final joinUid = session.uid > 0 ? session.uid : (_currentUserId ?? 0);
     await _agoraService.initializeAndJoin(
@@ -734,6 +757,7 @@ class CallViewModel extends ChangeNotifier {
     );
   }
 
+  // Meminta token RTC baru ke backend dan memperbaruinya di engine Agora.
   Future<void> _refreshCallToken() async {
     final current = _activeCall;
     if (_isRefreshingToken ||
@@ -766,6 +790,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengubah status panggilan menjadi aktif dan mulai menghitung durasi panggilan.
   void _transitionToActive() {
     _ringTimeoutTimer?.cancel();
     _ringTimeoutTimer = null;
@@ -781,6 +806,7 @@ class CallViewModel extends ChangeNotifier {
     _safeNotify();
   }
 
+  // Menjalankan timer batas waktu dering agar panggilan otomatis berakhir jika tak dijawab.
   void _startRingTimeout({required bool isCaller}) {
     _ringTimeoutTimer?.cancel();
     _ringTimeoutTimer = Timer(const Duration(seconds: ringTimeoutSeconds), () {
@@ -795,6 +821,7 @@ class CallViewModel extends ChangeNotifier {
     });
   }
 
+  // Menjalankan timer per detik untuk memperbarui durasi panggilan aktif.
   void _startDurationTimer() {
     _durationTimer?.cancel();
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -803,6 +830,7 @@ class CallViewModel extends ChangeNotifier {
     });
   }
 
+  // Membatalkan seluruh timer dering, durasi, dan masa tenggang reconnect.
   void _cancelAllTimers() {
     _ringTimeoutTimer?.cancel();
     _ringTimeoutTimer = null;
@@ -812,6 +840,7 @@ class CallViewModel extends ChangeNotifier {
     _reconnectGraceTimer = null;
   }
 
+  // Mencatat callId yang pernah diproses (maks 50 terakhir) untuk mencegah duplikasi invite.
   void _markCallIdSeen(int callId) {
     if (callId < 1 || _seenCallIds.contains(callId)) return;
     _seenCallIds.add(callId);
@@ -820,6 +849,7 @@ class CallViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengembalikan seluruh state panggilan ke kondisi idle dengan pesan status/error opsional.
   void _resetStateInternal({String? statusMsg, String? error}) {
     _uiState = CallUiState.idle;
     _activeCall = null;
@@ -837,6 +867,7 @@ class CallViewModel extends ChangeNotifier {
     _safeNotify();
   }
 
+  // Membersihkan seluruh state, listener FCM, dan engine Agora saat pengguna logout.
   void clear() {
     _cancelAllTimers();
     _seenCallIds.clear();
@@ -851,6 +882,7 @@ class CallViewModel extends ChangeNotifier {
     unawaited(_agoraService.leaveAndRelease());
   }
 
+  // Menghentikan timer, melepas resource Agora, dan men-dispose notifier saat dihancurkan.
   @override
   void dispose() {
     _isDisposed = true;

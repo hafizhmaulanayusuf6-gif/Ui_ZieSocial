@@ -3,6 +3,7 @@ import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/network.dart';
 import 'package:ziesocial/model/notification_model.dart';
 
+// ViewModel untuk mengelola daftar notifikasi, paginasi cursor, dan status terbaca.
 class NotificationViewModel extends ChangeNotifier {
   static const int _pageLimit = 20;
 
@@ -28,6 +29,7 @@ class NotificationViewModel extends ChangeNotifier {
   bool get _hasValidToken =>
       _apiClient.authToken != null && _apiClient.authToken!.isNotEmpty;
 
+  // Memuat halaman pertama daftar notifikasi beserta jumlah belum dibaca.
   Future<void> fetchNotifications({bool refresh = false}) async {
     if (!_hasValidToken || _isLoading) return;
 
@@ -70,6 +72,7 @@ class NotificationViewModel extends ChangeNotifier {
     }
   }
 
+  // Memuat batch notifikasi lebih lama menggunakan cursor paginasi.
   Future<void> fetchMoreNotifications() async {
     if (!_hasValidToken ||
         _isLoading ||
@@ -120,6 +123,7 @@ class NotificationViewModel extends ChangeNotifier {
     }
   }
 
+  // Menandai satu notifikasi sebagai sudah dibaca secara optimistis dengan rollback jika gagal.
   Future<void> markAsRead(int notificationId) async {
     if (!_hasValidToken || notificationId < 1) return;
 
@@ -154,6 +158,7 @@ class NotificationViewModel extends ChangeNotifier {
     }
   }
 
+  // Menandai semua notifikasi sebagai sudah dibaca secara optimistis dengan rollback jika gagal.
   Future<void> markAllAsRead() async {
     if (!_hasValidToken) return;
     if (_unreadCount <= 0 && _notifications.every((n) => n.isRead)) return;
@@ -184,6 +189,7 @@ class NotificationViewModel extends ChangeNotifier {
     }
   }
 
+  // Mereset seluruh state notifikasi dan jumlah belum dibaca saat logout.
   void clear() {
     _notifications = [];
     _unreadCount = 0;

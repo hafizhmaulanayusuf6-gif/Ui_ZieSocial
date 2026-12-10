@@ -76,6 +76,7 @@ class SearchViewModel extends ChangeNotifier {
 
   // ─── Private ─────────────────────────────────────────────────────────
 
+  // Mengirim request pencarian akun ke server dengan proteksi race-condition via token.
   Future<void> _search({required String keyword, required int viewerId}) async {
     if (_isDisposed) return;
 
@@ -122,6 +123,7 @@ class SearchViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghentikan timer debounce dan membatalkan request aktif saat ViewModel di-dispose.
   @override
   void dispose() {
     _isDisposed = true;

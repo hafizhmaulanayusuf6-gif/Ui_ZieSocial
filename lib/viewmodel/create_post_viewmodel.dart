@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/network.dart';
 
+// ViewModel untuk mengelola unggahan postingan baru beserta status prosesnya.
 class CreatePostViewModel extends ChangeNotifier {
   final ApiClient _apiClient;
 
@@ -15,6 +16,7 @@ class CreatePostViewModel extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get successMessage => _successMessage;
 
+  // Mengunggah gambar dan caption untuk membuat postingan baru di server.
   Future<bool> createPost({
     required int userId,
     required String imagePath,

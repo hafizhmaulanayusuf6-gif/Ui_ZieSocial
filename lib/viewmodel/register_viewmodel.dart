@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/network.dart';
 
+// ViewModel untuk menangani proses pendaftaran akun baru.
 class RegisterViewmodel extends ChangeNotifier {
   final ApiClient _apiClient;
 
@@ -13,6 +14,7 @@ class RegisterViewmodel extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
 
+  // Mengirim data registrasi pengguna baru ke endpoint backend.
   Future<bool> register({
     required String name,
     required String username,
