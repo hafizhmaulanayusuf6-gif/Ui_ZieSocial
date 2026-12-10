@@ -7,6 +7,7 @@ import 'package:ziesocial/core/pusher_service.dart';
 import 'package:ziesocial/model/chat_model.dart';
 import 'package:ziesocial/model/post_model.dart';
 
+// ViewModel utama untuk percakapan DM, pengiriman teks/media, presence, typing, dan event realtime.
 class ChatViewModel extends ChangeNotifier {
   static const String deleteForMe = 'me';
   static const String deleteForEveryone = 'everyone';
@@ -62,6 +63,7 @@ class ChatViewModel extends ChangeNotifier {
   int? get activeConversationId => _activeConversationId;
   int get totalUnread => _totalUnread;
 
+  // Menghitung ulang total pesan belum dibaca dari seluruh daftar percakapan.
   void _recalculateTotalUnread() {
     _totalUnread = _conversations.fold<int>(
       0,
@@ -69,14 +71,17 @@ class ChatViewModel extends ChangeNotifier {
     );
   }
 
+  // Mengembalikan teks pratinjau singkat pesan untuk daftar percakapan.
   String getConversationPreviewText(ChatMessageModel message) {
     return message.conversationPreviewText;
   }
 
+  // Menandai ID percakapan yang sedang dibuka pengguna di layar detail chat.
   void setActiveConversation(int? conversationId) {
     _activeConversationId = conversationId;
   }
 
+  // Mengosongkan daftar pesan aktif saat pengguna menutup layar detail chat.
   void clearMessages() {
     _messages = [];
     _messagesError = null;
@@ -149,6 +154,7 @@ class ChatViewModel extends ChangeNotifier {
 
   // ==================== PRESENCE HANDLERS ====================
 
+  // Menyimpan daftar awal anggota online saat subscribe channel presence berhasil.
   void _handlePresenceSubscriptionSucceeded(int convId, Set<int> userIds) {
     final currentSet = _presenceMembersByConversation[convId];
     if (currentSet == null || !setEquals(currentSet, userIds)) {
@@ -157,6 +163,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Menambahkan pengguna ke daftar online pada percakapan tertentu.
   void _handlePresenceMemberAdded(int convId, int userId) {
     _presenceMembersByConversation.putIfAbsent(convId, () => <int>{});
     if (_presenceMembersByConversation[convId]!.add(userId)) {
@@ -164,12 +171,14 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus pengguna dari daftar online saat keluar dari channel presence.
   void _handlePresenceMemberRemoved(int convId, int userId) {
     if (_presenceMembersByConversation[convId]?.remove(userId) == true) {
       notifyListeners();
     }
   }
 
+  // Mengecek apakah lawan bicara sedang online di percakapan ini atau percakapan lain.
   bool isPeerOnline(int conversationId, int peerId) {
     final members = _presenceMembersByConversation[conversationId];
     if (members != null && members.contains(peerId)) {
@@ -179,6 +188,7 @@ class ChatViewModel extends ChangeNotifier {
     return isUserOnlineAnywhere(peerId);
   }
 
+  // Mengecek apakah pengguna tertentu terdeteksi online di salah satu channel presence.
   bool isUserOnlineAnywhere(int userId) {
     for (final members in _presenceMembersByConversation.values) {
       if (members.contains(userId)) {
@@ -190,6 +200,7 @@ class ChatViewModel extends ChangeNotifier {
 
   // ==================== TYPING HANDLERS (PENERIMA) ====================
 
+  // Mencatat lawan bicara sedang mengetik dan memasang timer kadaluarsa otomatis.
   void _handleTypingStarted(int convId, int userId) {
     if (_currentUserId != null && userId == _currentUserId) return;
 
@@ -210,6 +221,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus status mengetik lawan bicara dan membatalkan timer kadaluarsanya.
   void _handleTypingStopped(int convId, int userId) {
     if (_currentUserId != null && userId == _currentUserId) return;
 
@@ -222,6 +234,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengecek apakah lawan bicara sedang mengetik di percakapan tertentu.
   bool isPeerTyping(int conversationId, int peerId) {
     return _typingUsersByConversation[conversationId]?.contains(peerId) ??
         false;
@@ -229,6 +242,7 @@ class ChatViewModel extends ChangeNotifier {
 
   // ==================== TYPING MANAGEMENT (PENGIRIM) ====================
 
+  // Mengelola pengiriman status mengetik dari input pengguna dengan debounce 1,8 detik.
   void onUserTyping({
     required int conversationId,
     required int userId,
@@ -272,6 +286,7 @@ class ChatViewModel extends ChangeNotifier {
     });
   }
 
+  // Menghentikan indikator mengetik pengirim secara langsung tanpa menunggu debounce.
   void stopTypingImmediately({
     required int conversationId,
     required int userId,
@@ -288,6 +303,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengirim status mulai atau berhenti mengetik ke endpoint backend.
   Future<void> sendTypingStatus({
     required int conversationId,
     required int userId,
@@ -309,6 +325,7 @@ class ChatViewModel extends ChangeNotifier {
 
   // ==================== CONVERSATIONS & MESSAGES ====================
 
+  // Mengambil daftar seluruh percakapan pengguna dan mendaftarkan channel realtime-nya.
   Future<void> fetchConversations({required int userId}) async {
     _currentUserId = userId;
     _isLoadingConversations = true;
@@ -345,6 +362,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengambil percakapan yang sudah ada atau membuat percakapan baru dengan user tujuan.
   Future<ConversationModel?> getOrCreateConversation({
     required int userId,
     required int targetUserId,
@@ -387,6 +405,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Memuat seluruh riwayat pesan pada percakapan yang dipilih.
   Future<void> fetchMessages({
     required int conversationId,
     required int userId,
@@ -417,6 +436,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Memvalidasi dan mengirim pesan teks, balasan, atau kartu share post/reel ke server.
   Future<bool> sendMessage({
     required int conversationId,
     required int senderId,
@@ -504,6 +524,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Memvalidasi dan mengunggah pesan media (gambar atau pesan suara) dengan pelacakan progres.
   Future<bool> sendMediaMessage({
     required int conversationId,
     required int senderId,
@@ -647,6 +668,7 @@ class ChatViewModel extends ChangeNotifier {
     );
   }
 
+  // Menyiapkan percakapan tujuan lalu mengirim pesan berbagi postingan atau reel.
   Future<ConversationModel?> _shareMediaToChat({
     required int senderId,
     int? postId,
@@ -743,6 +765,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Memvalidasi kepemilikan pesan teks lalu memperbarui isinya di server dan lokal.
   Future<bool> editMessage({
     required int messageId,
     required String newMessage,
@@ -837,6 +860,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus pesan untuk diri sendiri atau untuk semua orang di server dan state lokal.
   Future<bool> deleteMessage({
     required int messageId,
     required String deleteFor,
@@ -925,6 +949,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengambil detail postingan berdasarkan ID saat pengguna membuka kartu share di chat.
   Future<PostModel?> fetchPostDetail({required int postId, int? userId}) async {
     if (postId < 1) return null;
     final effectiveUserId = userId ?? _currentUserId ?? 0;
@@ -946,6 +971,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Menandai percakapan sudah dibaca secara lokal dan menyinkronkannya ke backend.
   Future<void> markConversationAsRead({
     required int conversationId,
     int? lastReadMessageId,
@@ -975,6 +1001,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Memproses pesan masuk realtime, memperbarui daftar pesan, unread count, dan preview chat.
   void onMessageReceived(ChatMessageModel message) {
     // Bersihkan status typing dari pengirim pesan ini
     final key = '${message.conversationId}-${message.senderId}';
@@ -1008,6 +1035,7 @@ class ChatViewModel extends ChangeNotifier {
     );
   }
 
+  // Memperbarui teks pesan, snippet balasan, dan preview percakapan saat pesan diedit.
   void onMessageEdited({
     required int conversationId,
     required int messageId,
@@ -1057,6 +1085,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengubah pesan menjadi placeholder terhapus beserta snippet balasan dan preview percakapan.
   void onMessageDeleted({
     required int conversationId,
     required int messageId,
@@ -1119,6 +1148,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Menambahkan pesan ke daftar aktif hanya jika ID pesan belum ada.
   void _appendMessageIfNotExists(ChatMessageModel message) {
     final exists = _messages.any((m) => m.id == message.id);
     if (!exists) {
@@ -1127,6 +1157,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Memperbarui preview pesan terakhir, memindahkan percakapan ke atas, dan menghitung unread.
   void _updateConversationLastMessage({
     required int conversationId,
     required String lastMessage,
@@ -1159,6 +1190,7 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
+  // Memperbarui teks pratinjau pesan terakhir percakapan tanpa mengubah urutan waktu.
   void _updateConversationLastMessageTextOnly({
     required int conversationId,
     required String lastMessage,
@@ -1203,6 +1235,7 @@ class ChatViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Menghentikan seluruh timer typing saat ViewModel di-dispose.
   @override
   void dispose() {
     _sendTypingStopTimer?.cancel();

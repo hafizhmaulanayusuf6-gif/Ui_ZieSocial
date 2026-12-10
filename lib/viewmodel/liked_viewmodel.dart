@@ -5,6 +5,7 @@ import 'package:ziesocial/model/liked_item_model.dart';
 import 'package:ziesocial/model/post_model.dart';
 import 'package:ziesocial/model/reel_model.dart';
 
+// ViewModel untuk daftar konten (post & reel) yang disukai pengguna.
 class LikedViewModel extends ChangeNotifier {
   static const int _pageLimit = 18;
   static const Set<String> _validFilters = {'all', 'posts', 'reels'};
@@ -35,12 +36,14 @@ class LikedViewModel extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   bool get hasLoadedOnce => _hasLoadedOnce;
 
+  // Memanggil notifyListeners secara aman hanya jika ViewModel belum di-dispose.
   void _safeNotify() {
     if (!_disposed) {
       notifyListeners();
     }
   }
 
+  // Memuat halaman awal daftar konten yang disukai pengguna.
   Future<void> fetchLiked({bool refresh = false}) async {
     if (_disposed) return;
     if (!refresh && _hasLoadedOnce && _errorMessage == null) return;
@@ -87,6 +90,7 @@ class LikedViewModel extends ChangeNotifier {
     }
   }
 
+  // Memuat halaman selanjutnya dari daftar konten yang disukai.
   Future<void> fetchMoreLiked() async {
     if (_disposed || _isLoading || _isLoadingMore || !_hasMore) return;
 
@@ -131,6 +135,7 @@ class LikedViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengubah filter tipe konten yang disukai (all/posts/reels) lalu refresh data.
   Future<void> setFilter(String newFilter) async {
     final normalized = newFilter.trim().toLowerCase();
     if (!_validFilters.contains(normalized) || normalized == _filter) return;
@@ -141,6 +146,7 @@ class LikedViewModel extends ChangeNotifier {
     await fetchLiked(refresh: true);
   }
 
+  // Mengubah urutan konten yang disukai (latest/oldest) lalu refresh data.
   Future<void> setSort(String newSort) async {
     final normalized = newSort.trim().toLowerCase();
     if (!_validSorts.contains(normalized) || normalized == _sort) return;
@@ -151,6 +157,7 @@ class LikedViewModel extends ChangeNotifier {
     await fetchLiked(refresh: true);
   }
 
+  // Menyinkronkan aksi like/unlike postingan secara langsung ke daftar lokal.
   void syncPostLike({
     required int postId,
     required bool isLiked,
@@ -166,7 +173,9 @@ class LikedViewModel extends ChangeNotifier {
       return;
     }
 
-    final idx = _items.indexWhere((item) => item.isPost && item.post!.id == postId);
+    final idx = _items.indexWhere(
+      (item) => item.isPost && item.post!.id == postId,
+    );
     if (idx != -1) {
       if (post != null) {
         _items[idx] = _items[idx].copyWith(post: post.copyWith(isLiked: true));
@@ -175,7 +184,10 @@ class LikedViewModel extends ChangeNotifier {
       return;
     }
 
-    if (_hasLoadedOnce && _sort == 'latest' && _filter != 'reels' && post != null) {
+    if (_hasLoadedOnce &&
+        _sort == 'latest' &&
+        _filter != 'reels' &&
+        post != null) {
       _items = [
         LikedItemModel(
           itemType: 'post',
@@ -189,6 +201,7 @@ class LikedViewModel extends ChangeNotifier {
     }
   }
 
+  // Menyinkronkan aksi like/unlike reel secara langsung ke daftar lokal.
   void syncReelLike({
     required int reelId,
     required bool isLiked,
@@ -204,7 +217,9 @@ class LikedViewModel extends ChangeNotifier {
       return;
     }
 
-    final idx = _items.indexWhere((item) => item.isReel && item.reel!.id == reelId);
+    final idx = _items.indexWhere(
+      (item) => item.isReel && item.reel!.id == reelId,
+    );
     if (idx != -1) {
       if (reel != null) {
         _items[idx] = _items[idx].copyWith(reel: reel.copyWith(isLiked: true));
@@ -213,7 +228,10 @@ class LikedViewModel extends ChangeNotifier {
       return;
     }
 
-    if (_hasLoadedOnce && _sort == 'latest' && _filter != 'posts' && reel != null) {
+    if (_hasLoadedOnce &&
+        _sort == 'latest' &&
+        _filter != 'posts' &&
+        reel != null) {
       _items = [
         LikedItemModel(
           itemType: 'reel',
@@ -227,6 +245,7 @@ class LikedViewModel extends ChangeNotifier {
     }
   }
 
+  // Menyinkronkan status dan jumlah repost postingan di daftar konten disukai.
   void syncPostRepost({
     required int postId,
     required bool isReposted,
@@ -249,6 +268,7 @@ class LikedViewModel extends ChangeNotifier {
     if (changed) _safeNotify();
   }
 
+  // Menyinkronkan status dan jumlah repost reel di daftar konten disukai.
   void syncReelRepost({
     required int reelId,
     required bool isReposted,
@@ -271,6 +291,7 @@ class LikedViewModel extends ChangeNotifier {
     if (changed) _safeNotify();
   }
 
+  // Mereset seluruh state daftar konten disukai saat sesi berakhir.
   void clear() {
     _requestToken++;
     _items = [];
@@ -285,6 +306,7 @@ class LikedViewModel extends ChangeNotifier {
     _safeNotify();
   }
 
+  // Menandai ViewModel telah di-dispose dan membatalkan request aktif.
   @override
   void dispose() {
     _disposed = true;

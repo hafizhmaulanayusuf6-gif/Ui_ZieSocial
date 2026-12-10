@@ -3,6 +3,7 @@ import 'package:ziesocial/core/constants.dart';
 import 'package:ziesocial/core/network.dart';
 import 'package:ziesocial/model/comment_model.dart';
 
+// ViewModel untuk mengambil, menambah, menghapus, dan menyinkronkan komentar postingan.
 class CommentViewModel extends ChangeNotifier {
   final ApiClient _apiClient;
 
@@ -18,6 +19,7 @@ class CommentViewModel extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
 
+  // Mengambil daftar komentar untuk sebuah postingan dari backend.
   Future<void> fetchComments({required int postId}) async {
     _isLoading = true;
     _errorMessage = null;
@@ -47,6 +49,7 @@ class CommentViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengirim komentar baru ke server lalu memuat ulang daftar komentar.
   Future<bool> addComment({
     required int userId,
     required int postId,
@@ -76,6 +79,7 @@ class CommentViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus komentar tertentu di server dan dari daftar lokal.
   Future<bool> deleteComment({
     required int userId,
     required int commentId,
@@ -101,6 +105,7 @@ class CommentViewModel extends ChangeNotifier {
 
   // --- Realtime Pusher Handlers ---
 
+  // Menambahkan komentar baru dari event realtime Pusher tanpa duplikasi.
   void handleRealtimeCommentCreated(
     int postId,
     Map<String, dynamic> commentData,
@@ -117,6 +122,7 @@ class CommentViewModel extends ChangeNotifier {
     }
   }
 
+  // Menghapus komentar dari state lokal saat menerima event realtime penghapusan.
   void handleRealtimeCommentDeleted(
     int postId,
     int commentId,
@@ -126,6 +132,7 @@ class CommentViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Mereset seluruh state komentar saat keluar dari layar komentar.
   void clear() {
     _comments = [];
     _errorMessage = null;

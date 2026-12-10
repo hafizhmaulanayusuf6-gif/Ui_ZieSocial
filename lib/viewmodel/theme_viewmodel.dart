@@ -13,6 +13,7 @@ class ThemeViewModel extends ChangeNotifier {
   ThemeMode get themeMode => _themeMode;
   bool get hasLoaded => _hasLoaded;
 
+  // Mengembalikan label teks bahasa Indonesia untuk mode tema aktif.
   String get modeLabel {
     switch (_themeMode) {
       case ThemeMode.light:
@@ -24,6 +25,7 @@ class ThemeViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengembalikan ikon yang merepresentasikan mode tema aktif.
   IconData get modeIcon {
     switch (_themeMode) {
       case ThemeMode.light:
@@ -35,6 +37,7 @@ class ThemeViewModel extends ChangeNotifier {
     }
   }
 
+  // Membaca preferensi mode tema yang tersimpan di file dokumen lokal.
   Future<void> loadTheme() async {
     try {
       final dir = await getApplicationDocumentsDirectory();
@@ -51,6 +54,7 @@ class ThemeViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengubah mode tema aktif dan menyimpannya ke penyimpanan lokal.
   Future<void> setThemeMode(ThemeMode mode) async {
     if (_themeMode == mode) return;
     _themeMode = mode;
@@ -65,6 +69,7 @@ class ThemeViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengonversi string tersimpan menjadi enum ThemeMode.
   ThemeMode _parseMode(String raw) {
     switch (raw) {
       case 'light':
@@ -77,6 +82,7 @@ class ThemeViewModel extends ChangeNotifier {
     }
   }
 
+  // Mengonversi enum ThemeMode menjadi string untuk disimpan di file.
   String _serializeMode(ThemeMode mode) {
     switch (mode) {
       case ThemeMode.light:

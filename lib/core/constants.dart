@@ -1,3 +1,4 @@
+// Kumpulan konstanta URL endpoint backend dan konfigurasi layanan eksternal.
 class ApiConstants {
   // Base URL backend melalui ngrok.
   static const String serverRoot =

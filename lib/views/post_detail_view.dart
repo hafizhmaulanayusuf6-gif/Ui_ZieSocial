@@ -80,103 +80,109 @@ class PostDetailView extends StatelessWidget {
             LikedViewModel
           >(
             builder: (context, profileVm, postVm, exploreVm, likedVm, _) {
-          final sourceProfile = isFromOwnProfileTab
-              ? profileVm.ownProfile
-              : profileVm.profile;
+              final sourceProfile = isFromOwnProfileTab
+                  ? profileVm.ownProfile
+                  : profileVm.profile;
 
-          final fromProfile = _findInList(sourceProfile?.posts, initialPost.id);
-          final wasDeletedFromProfile =
-              sourceProfile != null &&
-              sourceProfile.id == initialPost.userId &&
-              fromProfile == null;
+              final fromProfile = _findInList(
+                sourceProfile?.posts,
+                initialPost.id,
+              );
+              final wasDeletedFromProfile =
+                  sourceProfile != null &&
+                  sourceProfile.id == initialPost.userId &&
+                  fromProfile == null;
 
-          if (checkProfileDeletion && wasDeletedFromProfile) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: colors.accent.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.delete_outline_rounded,
-                        size: 40,
-                        color: colors.accent,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      'Postingan telah dihapus',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      'Postingan ini sudah tidak tersedia.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 18),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: colors.accentButton,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10),
+              if (checkProfileDeletion && wasDeletedFromProfile) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: colors.accent.withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.delete_outline_rounded,
+                            size: 40,
+                            color: colors.accent,
+                          ),
                         ),
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                      child: const Text('Kembali ke Profil'),
+                        const SizedBox(height: 14),
+                        Text(
+                          'Postingan telah dihapus',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          'Postingan ini sudah tidak tersedia.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: colors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: colors.accentButton,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Kembali ke Profil'),
+                        ),
+                      ],
                     ),
+                  ),
+                );
+              }
+
+              PostModel? fromExplore;
+              for (final item in exploreVm.items) {
+                if (item.isPost && item.post!.id == initialPost.id) {
+                  fromExplore = item.post;
+                  break;
+                }
+              }
+
+              final resolvedPost =
+                  fromProfile ??
+                  _findInList(postVm.posts, initialPost.id) ??
+                  _findInList(postVm.savedPosts, initialPost.id) ??
+                  _findInReposts(sourceProfile?.reposts, initialPost.id) ??
+                  _findInReposts(
+                    profileVm.ownProfile?.reposts,
+                    initialPost.id,
+                  ) ??
+                  _findInLiked(likedVm.items, initialPost.id) ??
+                  fromExplore ??
+                  initialPost;
+
+              return SingleChildScrollView(
+                child: Column(
+                  children: [
+                    PostCard(
+                      key: ValueKey('detail_post_${resolvedPost.id}'),
+                      post: resolvedPost,
+                      heroTag: heroTag,
+                    ),
+                    const SizedBox(height: 24),
                   ],
                 ),
-              ),
-            );
-          }
-
-          PostModel? fromExplore;
-          for (final item in exploreVm.items) {
-            if (item.isPost && item.post!.id == initialPost.id) {
-              fromExplore = item.post;
-              break;
-            }
-          }
-
-          final resolvedPost =
-              fromProfile ??
-              _findInList(postVm.posts, initialPost.id) ??
-              _findInList(postVm.savedPosts, initialPost.id) ??
-              _findInReposts(sourceProfile?.reposts, initialPost.id) ??
-              _findInReposts(profileVm.ownProfile?.reposts, initialPost.id) ??
-              _findInLiked(likedVm.items, initialPost.id) ??
-              fromExplore ??
-              initialPost;
-
-          return SingleChildScrollView(
-            child: Column(
-              children: [
-                PostCard(
-                  key: ValueKey('detail_post_${resolvedPost.id}'),
-                  post: resolvedPost,
-                  heroTag: heroTag,
-                ),
-                const SizedBox(height: 24),
-              ],
-            ),
-          );
-        },
-      ),
+              );
+            },
+          ),
     );
   }
 }

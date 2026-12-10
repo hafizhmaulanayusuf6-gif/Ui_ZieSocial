@@ -3,11 +3,13 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+// Wrapper MultipartRequest untuk melacak progres unggahan berkas ke server.
 class _ProgressMultipartRequest extends http.MultipartRequest {
   final void Function(double progress)? onSendProgress;
 
   _ProgressMultipartRequest(super.method, super.url, {this.onSendProgress});
 
+  // Membungkus byte stream agar callback progres unggah terpanggil secara berkala.
   @override
   http.ByteStream finalize() {
     final byteStream = super.finalize();
@@ -37,16 +39,19 @@ class _ProgressMultipartRequest extends http.MultipartRequest {
   }
 }
 
+// Klien HTTP terpusat untuk request GET, POST, dan upload multipart berautentikasi.
 class ApiClient {
   String? _authToken;
 
   String? get authToken => _authToken;
 
+  // Menyimpan atau menghapus token autentikasi Bearer untuk request berikutnya.
   void setAuthToken(String? token) {
     final trimmed = token?.trim();
     _authToken = (trimmed != null && trimmed.isNotEmpty) ? trimmed : null;
   }
 
+  // Membentuk header Authorization Bearer jika token tersedia.
   Map<String, String> _authHeaders() {
     if (_authToken == null || _authToken!.isEmpty) {
       return const {};
@@ -54,6 +59,7 @@ class ApiClient {
     return {'Authorization': 'Bearer $_authToken'};
   }
 
+  // Mem-parsing respons JSON dan melempar Exception jika status HTTP gagal.
   Map<String, dynamic> _handleResponse(http.Response response) {
     final data = jsonDecode(response.body);
 
@@ -69,6 +75,7 @@ class ApiClient {
     throw Exception(errorMsg);
   }
 
+  // Mengirim request HTTP POST dengan body JSON dan header autentikasi.
   Future<Map<String, dynamic>> post(
     String url, {
     Map<String, dynamic>? body,
@@ -88,6 +95,7 @@ class ApiClient {
     return _handleResponse(response);
   }
 
+  // Mengunggah satu atau lebih berkas via multipart POST dengan pelacakan progres.
   Future<Map<String, dynamic>> upload(
     String url, {
     required String filePath,
@@ -138,6 +146,7 @@ class ApiClient {
     return _handleResponse(response);
   }
 
+  // Mengirim request HTTP GET dengan header JSON dan autentikasi.
   Future<Map<String, dynamic>> get(
     String url, {
     Map<String, String>? headers,

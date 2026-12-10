@@ -13,6 +13,7 @@ Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   debugPrint('FCM Background message: ${message.messageId}');
 }
 
+// Layanan singleton untuk manajemen push notification dan deep link FCM.
 class FcmService {
   static final FcmService _instance = FcmService._internal();
   factory FcmService() => _instance;
@@ -37,6 +38,7 @@ class FcmService {
   void Function(Map<String, dynamic> data)? get onIncomingCallReceived =>
       _onIncomingCallReceived;
 
+  // Mendaftarkan callback panggilan masuk dan meneruskan payload tertunda jika masih valid.
   set onIncomingCallReceived(
     void Function(Map<String, dynamic> data)? callback,
   ) {
@@ -55,6 +57,7 @@ class FcmService {
     }
   }
 
+  // Meneruskan sinyal panggilan masuk ke listener atau menyimpannya sementara.
   void _dispatchIncomingCall(Map<String, dynamic> data) {
     final payload = Map<String, dynamic>.from(data);
     final listener = _onIncomingCallReceived;
@@ -66,6 +69,7 @@ class FcmService {
     }
   }
 
+  // Menginisialisasi Firebase Core, listener FCM, dan pengambilan token perangkat.
   Future<void> init(ApiClient apiClient) async {
     if (_isInitialized) return;
     _apiClient = apiClient;
@@ -140,6 +144,7 @@ class FcmService {
     }
   }
 
+  // Meminta izin notifikasi, mengambil token FCM, dan memantau refresh token.
   Future<void> _requestPermissionAndToken() async {
     try {
       // Minta izin notifikasi (wajib untuk Android 13+)
@@ -209,6 +214,7 @@ class FcmService {
     _currentUserId = null;
   }
 
+  // Mendaftarkan token FCM perangkat ke backend untuk user aktif.
   Future<void> _registerTokenToBackend(int userId, String token) async {
     if (_apiClient == null || userId < 1 || token.isEmpty) return;
     try {
@@ -224,6 +230,7 @@ class FcmService {
     }
   }
 
+  // Menangani klik notifikasi FCM untuk membuka layar panggilan atau detail chat.
   void _handleNotificationClick(RemoteMessage message) {
     final data = message.data;
     if (data.isEmpty) return;

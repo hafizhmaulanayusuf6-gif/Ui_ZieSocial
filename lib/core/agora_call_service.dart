@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:flutter/foundation.dart';
 
+// Layanan wrapper Agora RTC untuk panggilan suara dan video realtime.
 class AgoraCallService {
   RtcEngine? _engine;
   RtcEngineEventHandler? _eventHandler;
@@ -21,6 +22,7 @@ class AgoraCallService {
 
   RtcEngine? get engine => _engine;
 
+  // Menginisialisasi engine Agora, mendaftarkan listener, lalu bergabung ke channel.
   Future<void> initializeAndJoin({
     required String appId,
     required String token,
@@ -178,18 +180,21 @@ class AgoraCallService {
     }
   }
 
+  // Mengatur mute atau unmute mikrofon lokal.
   Future<void> setMuted(bool muted) async {
     final rtcEngine = _engine;
     if (rtcEngine == null) return;
     await rtcEngine.muteLocalAudioStream(muted);
   }
 
+  // Mengalihkan output suara antara speakerphone dan earpiece.
   Future<void> setSpeakerOn(bool enabled) async {
     final rtcEngine = _engine;
     if (rtcEngine == null) return;
     await rtcEngine.setEnableSpeakerphone(enabled);
   }
 
+  // Menyalakan atau mematikan kamera lokal pada panggilan video.
   Future<void> setCameraEnabled(bool enabled) async {
     final rtcEngine = _engine;
     if (rtcEngine == null) return;
@@ -197,18 +202,21 @@ class AgoraCallService {
     await rtcEngine.muteLocalVideoStream(!enabled);
   }
 
+  // Menukar kamera depan dan belakang saat panggilan video berlangsung.
   Future<void> switchCamera() async {
     final rtcEngine = _engine;
     if (rtcEngine == null) return;
     await rtcEngine.switchCamera();
   }
 
+  // Memperbarui token Agora sebelum masa berlaku token habis.
   Future<void> renewToken(String newToken) async {
     final rtcEngine = _engine;
     if (rtcEngine == null) return;
     await rtcEngine.renewToken(newToken);
   }
 
+  // Meninggalkan channel dan melepas resource engine Agora secara idempoten.
   Future<void> leaveAndRelease() {
     _initGeneration++;
     final inFlight = _releaseInFlight;
@@ -225,6 +233,7 @@ class AgoraCallService {
     });
   }
 
+  // Mengosongkan referensi engine aktif lalu memicu proses dispose aman.
   Future<void> _performLeaveAndRelease() async {
     final rtcEngine = _engine;
     final handler = _eventHandler;
@@ -238,6 +247,7 @@ class AgoraCallService {
     await _disposeEngineSafely(rtcEngine, handler);
   }
 
+  // Melepas event handler, menghentikan preview, keluar channel, dan release engine.
   Future<void> _disposeEngineSafely(
     RtcEngine rtcEngine,
     RtcEngineEventHandler? handler,
